@@ -10,6 +10,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { hotel } from "@/lib/domain/engine";
 import { THEMES, type ThemeMode } from "@/lib/domain/types";
 import { useHotel } from "@/lib/store/use-hotel";
+import { MailboxCard } from "./mailbox-card";
 
 const TOGGLES = [
   ["auto", "Automatic AI replies"],
@@ -50,6 +51,7 @@ export function SettingsPage() {
           </VStack>
         </Card>
       </Grid>
+      <MailboxCard />
     </VStack>
   );
 }

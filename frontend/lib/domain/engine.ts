@@ -53,6 +53,8 @@ export class HotelEngine {
   private started = false;
   private timer: ReturnType<typeof setInterval> | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private calendarTimer: ReturnType<typeof setTimeout> | null = null;
+  private pulling = false;
   private seen = new Set<string>();
   private outboxSeq = 0;
   private bookingSeq = 0;
@@ -92,6 +94,8 @@ export class HotelEngine {
     this.snapshot.ready = true;
     this.publish();
     this.armTick();
+    void this.pullInbound();
+    this.scheduleCalendarSync();
   }
 
   private loadDemo() {
@@ -306,6 +310,7 @@ export class HotelEngine {
   private accepted(booking: Booking, input: NewBooking) {
     this.emit("booking.created", { booking_id: booking.id, platform: booking.platform, guest: booking.guest, room: booking.room, unit: booking.room_unit });
     this.log(booking.platform, "booking.created", `New booking ${booking.id} from ${booking.guest}: ${booking.room}, unit ${booking.room_unit}, ${booking.check_in}–${booking.check_out}`);
+    this.scheduleCalendarSync();
     if (input.payment === "Paid") {
       const payment = {
         id: "PAY-" + rid().toUpperCase(),
@@ -442,7 +447,47 @@ export class HotelEngine {
     this.patch("bookings", booking.id, from === "Cancelled" && status !== "Cancelled" ? { status, room_unit: booking.room_unit } : { status });
     this.log(booking.platform, "booking.updated", `Staff set ${booking.id} to ${status} (recorded here, not sent to ${booking.platform})`);
     this.toast("Saved. Subscribed systems were notified; no OTA is connected, so nothing was sent to it.");
+    this.scheduleCalendarSync();
     this.publish();
+  }
+
+  async pullInbound() {
+    if (this.pulling || typeof window === "undefined") return;
+    this.pulling = true;
+    try {
+      const response = await fetch("/api/integrations/inbound");
+      if (!response.ok) return;
+      const rows = await response.json() as Array<{ id: string; source: "imap" | "resend"; platform: string; externalRef: string; guest: string; room: string; checkIn: string; checkOut: string; kind: "reservation" | "modification" | "cancellation" }>;
+      if (!Array.isArray(rows) || rows.length === 0) return;
+      const applied: string[] = [];
+      for (const row of rows) {
+        const existing = this.snapshot.bookings.find((booking) => booking.id === row.externalRef);
+        if (row.kind === "cancellation") {
+          if (existing && existing.status !== "Cancelled") this.changeStatus(existing.id, "Cancelled");
+        } else if (!existing) {
+          await this.createBooking({ id: row.externalRef, platform: row.platform, guest: row.guest, room: row.room, check_in: row.checkIn, check_out: row.checkOut, status: "Confirmed", payment: "Unpaid" });
+        }
+        const service = row.source === "imap" ? imapSyncService : emailIngestionService;
+        this.note(service(this.seenEvents, { platform: row.platform, externalRef: row.externalRef, eventId: row.id, kind: row.kind }));
+        applied.push(row.id);
+      }
+      await fetch("/api/integrations/inbound/ack", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: applied }) });
+      this.publish();
+    } catch {
+      /* mailbox intake is optional while the server starts */
+    } finally {
+      this.pulling = false;
+    }
+  }
+
+  private scheduleCalendarSync() {
+    if (typeof window === "undefined") return;
+    if (this.calendarTimer) clearTimeout(this.calendarTimer);
+    this.calendarTimer = setTimeout(() => {
+      this.calendarTimer = null;
+      const stays = this.snapshot.bookings.map((booking) => ({ id: booking.id, guest: booking.guest, room: booking.room, checkIn: booking.check_in, checkOut: booking.check_out, status: booking.status }));
+      void fetch("/api/ical/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stays }) }).catch(() => undefined);
+    }, 1000);
   }
 
   replyToMessage(id: string, text: string) {
@@ -796,6 +841,7 @@ export class HotelEngine {
       }
       return;
     }
+    void this.pullInbound();
     const platforms = PLATFORMS.filter((platform) => platform !== "Walk-in");
     const platform = platforms[Math.floor(Math.random() * platforms.length)];
     const now = new Date().toISOString();
