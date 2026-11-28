@@ -32,8 +32,7 @@ export function CashPage() {
         <Card>
           <VStack gap={2}>
             <Text>Cash flow is limited to the Manager and Finance roles.</Text>
-            <Text color="secondary">In production this is enforced by database rules, not only by hiding the screen. Switch role in the sidebar or in Settings.</Text>
-            <Link as={NextLink} href="/settings">Open settings</Link>
+            <Text color="secondary">In production this is enforced by database rules, not only by hiding the screen.</Text>
           </VStack>
         </Card>
       </VStack>

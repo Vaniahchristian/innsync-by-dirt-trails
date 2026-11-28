@@ -8,7 +8,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Switch } from "@astryxdesign/core/Switch";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { hotel } from "@/lib/domain/engine";
-import { ROLES, THEMES, type Role, type ThemeMode } from "@/lib/domain/types";
+import { THEMES, type ThemeMode } from "@/lib/domain/types";
 import { useHotel } from "@/lib/store/use-hotel";
 
 const TOGGLES = [
@@ -37,7 +37,6 @@ export function SettingsPage() {
         <Card>
           <VStack gap={3}>
             <Heading level={2}>Preferences</Heading>
-            <Selector label="Role" value={data.role} options={[...ROLES]} onChange={(value) => { if (value) hotel().setRole(value as Role); }} />
             <Text color="secondary">Data source: {data.live ? "Supabase" : "Demo, stored in this browser"}</Text>
             {TOGGLES.map(([key, label]) => (
               <Switch key={key} label={label} value={data.prefs[key]} onChange={(checked) => hotel().setPref(key, checked)} />

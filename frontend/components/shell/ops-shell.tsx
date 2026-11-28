@@ -6,12 +6,8 @@ import { AppShell } from "@astryxdesign/core/AppShell";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { SideNav, SideNavHeading, SideNavItem } from "@astryxdesign/core/SideNav";
-import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/Layout";
-import { NAV, STAFF } from "@/lib/domain/constants";
-import { channelsFor, hotel } from "@/lib/domain/engine";
-import { ROLES, type Role } from "@/lib/domain/types";
-import { Selector } from "@astryxdesign/core/Selector";
+import { NAV } from "@/lib/domain/constants";
+import { channelsFor } from "@/lib/domain/engine";
 import { useHotel } from "@/lib/store/use-hotel";
 
 export function OpsShell({ children }: { children: React.ReactNode }) {
@@ -41,22 +37,6 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
         <SideNav
           collapsible
           header={<SideNavHeading heading="InnSync" superheading="Dirt Trails" subheading="Demo Hotel" headingHref="/" />}
-          footer={
-            <VStack gap={2}>
-              <Selector
-                label="Role"
-                size="sm"
-                value={data.role}
-                options={[...ROLES]}
-                onChange={(value) => {
-                  if (value) hotel().setRole(value as Role);
-                }}
-              />
-              <Text type="supporting" color="secondary">
-                {STAFF[data.role]}
-              </Text>
-            </VStack>
-          }
         >
           {NAV.map((item) => {
             const selected = "exact" in item && item.exact ? pathname === item.href : pathname === item.href;

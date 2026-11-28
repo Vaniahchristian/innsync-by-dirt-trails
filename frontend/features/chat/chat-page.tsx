@@ -10,7 +10,6 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { STAFF } from "@/lib/domain/constants";
 import { channelsFor, hotel } from "@/lib/domain/engine";
 import { ago } from "@/lib/domain/format";
 import { useHotel } from "@/lib/store/use-hotel";
@@ -41,7 +40,7 @@ export function ChatPage() {
   return (
     <VStack gap={4}>
       <Heading level={1}>Team chat</Heading>
-      <Text color="secondary">Chatting as {data.role}, {STAFF[data.role]}. Demo roles follow the sidebar. {data.live ? "Live messages are stored in Supabase." : "Teammate replies on the finance channel are simulated."}</Text>
+      <Text color="secondary">{data.live ? "Live messages are stored in Supabase." : "Teammate replies on the finance channel are simulated."}</Text>
       <Grid columns={{ minWidth: 280, max: 2, repeat: "fit" }} gap={4}>
         <List header={<Heading level={2}>Channels</Heading>}>
           {channels.map((item) => {
