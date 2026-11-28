@@ -11,6 +11,8 @@
     "@astryxdesign/cli": "^0.7.17",
     "@astryxdesign/core": "^0.7.17",
     "@astryxdesign/theme-neutral": "^0.7.17",
+    "@fontsource/geist-mono": "^5.3.0",
+    "@fontsource/geist-sans": "^5.3.0",
     "@stylexjs/stylex": "^0.19.2",
     "imapflow": "^2.12.2",
     "mailparser": "^3.15.0",

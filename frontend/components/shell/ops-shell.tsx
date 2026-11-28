@@ -4,7 +4,6 @@ import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Badge } from "@astryxdesign/core/Badge";
-import { Banner } from "@astryxdesign/core/Banner";
 import { SideNav, SideNavHeading, SideNavItem } from "@astryxdesign/core/SideNav";
 import { NAV } from "@/lib/domain/constants";
 import { channelsFor } from "@/lib/domain/engine";
@@ -22,17 +21,6 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
       height="fill"
       variant="elevated"
       contentPadding={6}
-      banner={
-        data.live ? (
-          <Banner
-            status="success"
-            container="section"
-            collapsible={false}
-            title="Connected to Supabase"
-            description="Bookings, messages and activity are read from your database. OTA connections are not live yet."
-          />
-        ) : undefined
-      }
       sideNav={
         <SideNav
           collapsible
