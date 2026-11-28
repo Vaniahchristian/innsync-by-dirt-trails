@@ -30,12 +30,12 @@ function emptySnapshot(): HotelSnapshot {
     endpoints: [],
     outbox: [],
     units: [],
-    connected: Object.fromEntries(PLATFORMS.map((platform) => [platform, true])),
+    connected: Object.fromEntries(PLATFORMS.map((platform) => [platform, platform === "Website" || platform === "Walk-in"])),
     integrations: defaultIntegrationState(),
     integrationEvents: [],
     role: "Manager",
     theme: "auto",
-    prefs: { auto: false, mfa: true, alerts: true },
+    prefs: { auto: false, mfa: false, alerts: false },
     toast: null,
     endpointSecret: null,
     engineNotice: null,
@@ -83,6 +83,7 @@ export class HotelEngine {
       try {
         await this.loadRemote();
         this.snapshot.live = true;
+        await this.refreshIntegrations();
       } catch (error) {
         this.loadDemo();
         this.snapshot.live = false;
@@ -515,6 +516,46 @@ export class HotelEngine {
     if (!message) return;
     message.assignee = assignee;
     this.patch("messages", message.id, { assignee });
+    this.publish();
+  }
+
+  async refreshIntegrations() {
+    if (typeof window === "undefined") return;
+    try {
+      const response = await fetch("/api/integrations/repull");
+      if (!response.ok) return;
+      const body = await response.json() as { accounts?: Record<string, string> };
+      if (!body.accounts) return;
+      this.snapshot.integrations = { ...this.snapshot.integrations, ...body.accounts };
+      this.snapshot.connected = { ...this.snapshot.connected, "Booking.com": body.accounts.booking === "connected" };
+      this.publish();
+    } catch {
+      /* status stays disconnected until Repull answers */
+    }
+  }
+
+  async connectRepull(id: string, disconnect: boolean) {
+    if (disconnect) {
+      const response = await fetch("/api/integrations/repull?provider=" + encodeURIComponent(id), { method: "DELETE" });
+      if (!response.ok) {
+        this.toast("Repull could not disconnect that channel.");
+        this.publish();
+        return;
+      }
+      await this.refreshIntegrations();
+      return;
+    }
+    const response = await fetch("/api/integrations/repull", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: id, redirectUrl: window.location.origin + "/integrations" }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (typeof body.url === "string") {
+      window.location.assign(body.url);
+      return;
+    }
+    this.toast(typeof body.error === "string" ? body.error : "Repull could not start the connection.");
     this.publish();
   }
 

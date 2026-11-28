@@ -30,7 +30,7 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
       />
     );
   });
-  const heading = () => <SideNavHeading heading="InnSync" subheading="Demo Hotel" headingHref="/" />;
+  const heading = () => <SideNavHeading heading="InnSync" headingHref="/" />;
 
   return (
     <AppShell

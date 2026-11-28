@@ -6,7 +6,6 @@ import { VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Switch } from "@astryxdesign/core/Switch";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { hotel } from "@/lib/domain/engine";
 import { THEMES, type ThemeMode } from "@/lib/domain/types";
 import { useHotel } from "@/lib/store/use-hotel";
@@ -29,10 +28,7 @@ export function SettingsPage() {
         <Card>
           <VStack gap={3}>
             <Heading level={2}>Hotel profile</Heading>
-            <Text color="secondary">Demo values. They are not saved.</Text>
-            <TextInput label="Hotel name" value="Demo Hotel" onChange={() => undefined} isReadOnly />
-            <TextInput label="Check-in" value="14:00" onChange={() => undefined} isReadOnly />
-            <TextInput label="Check-out" value="11:00" onChange={() => undefined} isReadOnly />
+            <Text color="secondary">No hotel profile is saved yet. Bookings and channel status come from Supabase and Repull.</Text>
           </VStack>
         </Card>
         <Card>

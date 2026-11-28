@@ -1,5 +1,6 @@
 "use client";
 
+import NextLink from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
@@ -32,6 +33,10 @@ export function IntegrationsPage() {
   useEffect(() => {
     if (requested) setFilter(requested);
   }, [requested]);
+
+  useEffect(() => {
+    void hotel().refreshIntegrations();
+  }, []);
 
   if (!data.ready) return <Text color="secondary">Loading accounts…</Text>;
 
@@ -73,12 +78,14 @@ export function IntegrationsPage() {
               endContent={
                 <HStack gap={2} vAlign="center">
                   <StatusBadge status={statusLabel(current)} />
-                  {account.builtIn ? null : (
+                  {account.builtIn || account.path === "dedicated" ? null : account.path === "email" ? (
+                    <Button label="Set up" size="sm" variant="secondary" href="/settings" as={NextLink} />
+                  ) : (
                     <Button
                       label={current === "disconnected" ? "Connect" : "Disconnect"}
                       size="sm"
                       variant={current === "disconnected" ? "primary" : "destructive"}
-                      onClick={() => hotel().setIntegration(account.id, current === "disconnected" ? account.connectStatus : "disconnected")}
+                      onClick={() => void hotel().connectRepull(account.id, current !== "disconnected")}
                     />
                   )}
                 </HStack>
