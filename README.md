@@ -6,9 +6,13 @@ This package has the full front end, the Supabase back end (database, triggers a
 
 ## What is in the box
 ```
-frontend/            the dashboard (plain HTML, CSS, JavaScript, no build step)
-  index.html styles.css app.js inventory.js gen.js config.js
-  booking-widget.js  widget-demo.html     booking form you embed on your hotel website
+frontend/            the Next.js app (App Router, one route per section)
+  app/               routes: /, /bookings, /messages, /rooms, /calendar, /guests,
+                     /cash, /chat, /integrations, /reports, /webhooks, /settings, /book
+  features/          page UI for each route
+  lib/domain/        inventory rules, seed data, and the hotel engine
+  public/booking-widget.js
+  legacy/            the previous single-page prototype
 backend/supabase/
   migrations/        4 migrations, run in order (tables, triggers, inventory engine)
   seed.sql           sample data: 22 bookings per booking platform, website and walk-in bookings, messages, payments, chat
@@ -22,14 +26,20 @@ tools/               make-seed.js, smoke-test.py, live-mock-test.py
 ```
 
 ## 1. Try it now (demo mode, no setup)
-Open `frontend/index.html`, or: `cd frontend && python3 -m http.server 8080` and visit http://localhost:8080.
-Sample data is held in the page and resets on refresh. Simulated bookings and messages arrive every few seconds, some of which are rejected because no room is free.
+```
+cd frontend
+npm install
+npm run dev
+```
+Open http://localhost:3000. Each section is its own page (Dashboard, Bookings, Messages, Rooms, and the rest). Sample data is held in the browser and resets on a full refresh. Simulated bookings and messages arrive every few seconds, some of which are rejected because no room is free.
+
+The previous single-page prototype is kept in `frontend/legacy/` (`python -m http.server` from that folder still opens it).
 
 ## 2. Connect your Supabase project
 1. Create a project at supabase.com.
 2. In the SQL editor run, in order: `migrations/20261113000001_schema.sql`, `…000002_integration.sql`, `…000003_finance.sql`, `…000004_inventory.sql`, then `seed.sql`. (With the Supabase CLI: put `backend/supabase` in your project and run `supabase db reset`.)
-3. In `frontend/config.js` paste your **Project URL** and **anon public key**. Never use the service_role key there.
-4. Host the `frontend` folder on any static host.
+3. Copy `frontend/.env.example` to `frontend/.env.local` and paste your **Project URL** and **anon public key** as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Never use the service_role key there.
+4. Host the Next.js app (`npm run build` then `npm start`), or any host that runs Node.
 
 ### Functions and secrets
 ```
@@ -74,8 +84,8 @@ One list of rooms; one way to create a booking (`create_booking()`); a database 
 
 ## Tests
 ```
-python3 tools/smoke-test.py $(pwd)/frontend/index.html
-python3 tools/live-mock-test.py $(pwd)/frontend/index.html
+python3 tools/smoke-test.py $(pwd)/frontend/legacy/index.html
+python3 tools/live-mock-test.py $(pwd)/frontend/legacy/index.html
 ```
 Both need `pip install playwright` and `playwright install chromium`. The first clicks through every tab and checks that no room is double-booked. The SQL and the Edge Functions have not been run against a live Supabase project.
 
