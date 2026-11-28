@@ -5,12 +5,11 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
-import { Grid } from "@astryxdesign/core/Grid";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Table } from "@astryxdesign/core/Table";
+import { Table, proportional } from "@astryxdesign/core/Table";
 import type { TableColumn } from "@astryxdesign/core/Table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { hotel } from "@/lib/domain/engine";
@@ -41,13 +40,13 @@ export function BookingsPage() {
     .sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
   const current = data.bookings.find((booking) => booking.id === selected) || null;
   const columns: TableColumn<Booking>[] = [
-    { key: "id", header: "Ref", renderCell: (row) => <Button label={row.id} variant="ghost" size="sm" onClick={() => setSelected(row.id)} /> },
-    { key: "guest", header: "Guest" },
-    { key: "platform", header: "Source" },
-    { key: "room", header: "Room" },
-    { key: "room_unit", header: "Unit", renderCell: (row) => row.room_unit || "—" },
-    { key: "stay", header: "Stay", renderCell: (row) => `${formatDay(row.check_in)} – ${formatDay(row.check_out)}` },
-    { key: "status", header: "Status", renderCell: (row) => <StatusBadge status={row.status} /> },
+    { key: "id", header: "Ref", width: proportional(1.2, { minWidth: 128 }), renderCell: (row) => <Button label={row.id} variant="ghost" size="sm" onClick={() => setSelected(row.id)} /> },
+    { key: "guest", header: "Guest", width: proportional(1.4, { minWidth: 150 }) },
+    { key: "platform", header: "Source", width: proportional(1, { minWidth: 110 }) },
+    { key: "room", header: "Room", width: proportional(1.4, { minWidth: 160 }) },
+    { key: "room_unit", header: "Unit", width: proportional(0.8, { minWidth: 88 }), renderCell: (row) => row.room_unit || "—" },
+    { key: "stay", header: "Stay", width: proportional(1.3, { minWidth: 148 }), renderCell: (row) => `${formatDay(row.check_in)} – ${formatDay(row.check_out)}` },
+    { key: "status", header: "Status", width: proportional(1.1, { minWidth: 124 }), renderCell: (row) => <StatusBadge status={row.status} /> },
   ];
 
   return (
@@ -63,25 +62,16 @@ export function BookingsPage() {
         <Selector label="Platform" size="sm" value={platform} options={["All", ...PLATFORMS]} onChange={(value) => setPlatform(value || "All")} />
       </HStack>
       <Text color="secondary">Showing {rows.length} of {data.bookings.length} reservations. Booking value is not money received.</Text>
-      <Grid columns={{ minWidth: 320, max: 2, repeat: "fit" }} gap={4}>
-        <Table data={rows} columns={columns} idKey="id" density="compact" hasHover />
-        <BookingDetail booking={current} />
-      </Grid>
+      {current ? <BookingDetail booking={current} /> : <Text color="secondary">Select a reservation to see details and actions.</Text>}
+      <Table data={rows} columns={columns} idKey="id" hasHover />
     </VStack>
   );
 }
 
-function BookingDetail({ booking }: { booking: Booking | null }) {
-  if (!booking) {
-    return (
-      <Card>
-        <Text color="secondary">Select a reservation to see details and actions.</Text>
-      </Card>
-    );
-  }
+function BookingDetail({ booking }: { booking: Booking }) {
   const next = ["Confirmed", "Checked In", "Checked Out", "Cancelled"].filter((status) => status !== booking.status);
   return (
-    <Card>
+    <Card width={480}>
       <VStack gap={2}>
         <Heading level={2}>{booking.id}</Heading>
         <Text>{booking.guest}</Text>
