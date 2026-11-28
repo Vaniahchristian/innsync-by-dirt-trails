@@ -12,7 +12,6 @@ frontend/            the Next.js app (App Router, one route per section)
   features/          page UI for each route
   lib/domain/        inventory rules, seed data, and the hotel engine
   public/booking-widget.js
-  legacy/            the previous single-page prototype
 backend/supabase/
   migrations/        4 migrations, run in order (tables, triggers, inventory engine)
   seed.sql           sample data: 22 bookings per booking platform, website and walk-in bookings, messages, payments, chat
@@ -32,8 +31,6 @@ npm install
 npm run dev
 ```
 Open http://localhost:3000. Each section is its own page (Dashboard, Bookings, Messages, Rooms, and the rest). Sample data is held in the browser and resets on a full refresh. Simulated bookings and messages arrive every few seconds, some of which are rejected because no room is free.
-
-The previous single-page prototype is kept in `frontend/legacy/` (`python -m http.server` from that folder still opens it).
 
 ## 2. Connect your Supabase project
 1. Create a project at supabase.com.
@@ -83,10 +80,4 @@ One list of rooms; one way to create a booking (`create_booking()`); a database 
 - Cash figures count only payments marked received.
 
 ## Tests
-```
-python3 tools/smoke-test.py $(pwd)/frontend/legacy/index.html
-python3 tools/live-mock-test.py $(pwd)/frontend/legacy/index.html
-```
-Both need `pip install playwright` and `playwright install chromium`. The first clicks through every tab and checks that no room is double-booked. The SQL and the Edge Functions have not been run against a live Supabase project.
-
 `node tools/make-seed.js 2026-11-18` regenerates `seed.sql` relative to the day you give.
