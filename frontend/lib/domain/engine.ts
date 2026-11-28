@@ -32,6 +32,7 @@ function emptySnapshot(): HotelSnapshot {
     units: [],
     connected: Object.fromEntries(PLATFORMS.map((platform) => [platform, platform === "Website" || platform === "Walk-in"])),
     integrations: defaultIntegrationState(),
+    mailbox: null,
     integrationEvents: [],
     role: "Manager",
     theme: "auto",
@@ -524,9 +525,10 @@ export class HotelEngine {
     try {
       const response = await fetch("/api/integrations/repull");
       if (!response.ok) return;
-      const body = await response.json() as { accounts?: Record<string, string> };
+      const body = await response.json() as { accounts?: Record<string, string>; mailbox?: { username: string; host: string } | null };
       if (!body.accounts) return;
       this.snapshot.integrations = { ...this.snapshot.integrations, ...body.accounts };
+      this.snapshot.mailbox = body.mailbox || null;
       this.snapshot.connected = { ...this.snapshot.connected, "Booking.com": body.accounts.booking === "connected" };
       this.publish();
     } catch {

@@ -216,6 +216,7 @@ export interface HotelSnapshot {
   units: RoomUnit[];
   connected: Record<string, boolean>;
   integrations: Record<string, string>;
+  mailbox: { username: string; host: string } | null;
   integrationEvents: IntegrationEventRecord[];
   role: Role;
   theme: ThemeMode;

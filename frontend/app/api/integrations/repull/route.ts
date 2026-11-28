@@ -10,6 +10,7 @@ export async function GET() {
       ...repull.accounts,
       email: mailbox.password ? "email" : "disconnected",
     },
+    mailbox: mailbox.password ? { username: mailbox.username, host: mailbox.host } : null,
   });
 }
 

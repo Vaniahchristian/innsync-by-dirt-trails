@@ -74,12 +74,12 @@ export function IntegrationsPage() {
             <ListItem
               key={account.id}
               label={account.name}
-              description={`${pathLabel(account.path)} · ${account.summary}`}
+              description={account.id === "email" && data.mailbox ? `${data.mailbox.username} · ${data.mailbox.host}` : `${pathLabel(account.path)} · ${account.summary}`}
               endContent={
                 <HStack gap={2} vAlign="center">
                   <StatusBadge status={statusLabel(current)} />
                   {account.builtIn || account.path === "dedicated" ? null : account.path === "email" ? (
-                    <Button label="Set up" size="sm" variant="secondary" href="/settings" as={NextLink} />
+                    <Button label={current === "disconnected" ? "Set up" : "Inbox"} size="sm" variant="secondary" href="/settings" as={NextLink} />
                   ) : (
                     <Button
                       label={current === "disconnected" ? "Connect" : "Disconnect"}

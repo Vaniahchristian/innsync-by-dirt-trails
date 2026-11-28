@@ -3,19 +3,30 @@
 import { useEffect, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
-import { VStack } from "@astryxdesign/core/Layout";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { hotel } from "@/lib/domain/engine";
+import { ago } from "@/lib/domain/format";
 
 type Method = "imap" | "forwarder" | "workspace";
 
 const METHODS = [
-  { value: "imap", label: "cPanel IMAP" },
+  { value: "imap", label: "IMAP" },
   { value: "forwarder", label: "cPanel forwarder" },
   { value: "workspace", label: "Google or Microsoft 365" },
 ];
+
+interface InboxRow {
+  id: string;
+  from: string;
+  subject: string;
+  date: string;
+  seen: boolean;
+}
 
 export function MailboxCard() {
   const [method, setMethod] = useState<Method>("imap");
@@ -29,6 +40,9 @@ export function MailboxCard() {
   const [icalUrl, setIcalUrl] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [inbox, setInbox] = useState<InboxRow[]>([]);
+  const [inboxSummary, setInboxSummary] = useState("");
+  const [inboxError, setInboxError] = useState("");
 
   useEffect(() => {
     void fetch("/api/integrations/mailbox")
@@ -42,9 +56,24 @@ export function MailboxCard() {
         setPasswordSet(Boolean(data.passwordSet));
         setWebhookUrl(`${window.location.origin}${data.webhookPath}`);
         setIcalUrl(`${window.location.origin}${data.icalPath}`);
+        if (data.passwordSet) void loadInbox();
       })
       .catch(() => setNotice("Mailbox settings could not be loaded."));
   }, []);
+
+  async function loadInbox() {
+    const response = await fetch("/api/integrations/mailbox/inbox");
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) {
+      setInbox([]);
+      setInboxSummary("");
+      setInboxError(data.error || "The inbox could not be read.");
+      return;
+    }
+    setInbox(Array.isArray(data.messages) ? data.messages : []);
+    setInboxSummary(`${data.unseen || 0} unread of ${data.exists || 0}`);
+    setInboxError("");
+  }
 
   async function save() {
     setBusy(true);
@@ -63,7 +92,9 @@ export function MailboxCard() {
     setPasswordSet(Boolean(data.passwordSet));
     setWebhookUrl(`${window.location.origin}${data.webhookPath}`);
     setIcalUrl(`${window.location.origin}${data.icalPath}`);
-    setNotice("Mailbox settings saved. The password stays on the server.");
+    setNotice(data.passwordSet ? `Connected to ${data.username}.` : "Mailbox settings saved.");
+    if (data.passwordSet && method !== "forwarder") await loadInbox();
+    void hotel().refreshIntegrations();
   }
 
   async function poll() {
@@ -76,6 +107,7 @@ export function MailboxCard() {
       return;
     }
     await hotel().pullInbound();
+    await loadInbox();
     setBusy(false);
     setNotice(`Checked ${username}. ${data.queued} new, ${data.duplicates} already received, ${data.skipped} not booking mail.`);
   }
@@ -83,8 +115,12 @@ export function MailboxCard() {
   return (
     <Card>
       <VStack gap={3}>
-        <Heading level={2}>Hotel email</Heading>
-        <Text color="secondary">OTA mail for reservations@khotels.ug is a fallback. Repull stays the primary connection for Airbnb, Booking.com and Vrbo.</Text>
+        <HStack hAlign="between" vAlign="center">
+          <Heading level={2}>Hotel email</Heading>
+          <StatusBadge status={passwordSet ? "Connected" : "Not connected"} />
+        </HStack>
+        <Text color="secondary">{passwordSet ? `${username} on ${host}` : "No mailbox is connected. Save an IMAP account to see its inbox here."}</Text>
+        {passwordSet && method !== "forwarder" ? <Text weight="semibold">{inboxSummary || "Checking the inbox…"}</Text> : null}
         <Selector label="Method" value={method} options={METHODS} onChange={(value) => { if (value === "imap" || value === "forwarder" || value === "workspace") setMethod(value); }} />
         <Text color="secondary">{help(method)}</Text>
         {method === "forwarder" ? (
@@ -103,6 +139,25 @@ export function MailboxCard() {
         <Button label="Save mailbox" variant="primary" isDisabled={busy} onClick={() => void save()} />
         {method !== "forwarder" ? <Button label="Check mailbox" variant="secondary" isDisabled={busy} onClick={() => void poll()} /> : null}
         {notice ? <Text type="supporting">{notice}</Text> : null}
+        {method !== "forwarder" && passwordSet ? (
+          <VStack gap={2}>
+            <Heading level={3}>Inbox</Heading>
+            {inboxError ? <Text color="secondary">{inboxError}</Text> : null}
+            {passwordSet && !inboxError && inbox.length === 0 && inboxSummary ? <Text color="secondary">This inbox has no messages.</Text> : null}
+            {inbox.length ? (
+              <List>
+                {inbox.map((message) => (
+                  <ListItem
+                    key={message.id}
+                    label={message.subject}
+                    description={message.seen ? message.from : `${message.from} · Unread`}
+                    endContent={message.date ? <Text type="supporting" color="secondary">{ago(message.date)}</Text> : undefined}
+                  />
+                ))}
+              </List>
+            ) : null}
+          </VStack>
+        ) : null}
       </VStack>
     </Card>
   );
@@ -115,5 +170,5 @@ function help(method: Method) {
   if (method === "workspace") {
     return "Forward mail from booking.com, expediapartnercentral.com, agoda.com and safaribookings.com to the webhook, or sign in with an app password at imap.gmail.com or outlook.office365.com on port 993.";
   }
-  return "In cPanel, open Email Accounts, choose Connect Devices beside reservations@khotels.ug, and copy the incoming server, port 993, username and password. InnSync reads unread mail over SSL and leaves the message in the inbox.";
+  return "Use the incoming server on port 993. cPanel shows it under Connect Devices. IONOS uses imap.ionos.com. InnSync reads the inbox over SSL and leaves each message there.";
 }
