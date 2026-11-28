@@ -190,6 +190,16 @@ export interface BookingResult {
   booking?: Booking;
 }
 
+export interface IntegrationEventRecord {
+  [key: string]: unknown;
+  id: string;
+  source: string;
+  platform: string;
+  externalRef: string;
+  status: string;
+  received_at: string;
+}
+
 export interface HotelSnapshot {
   ready: boolean;
   live: boolean;
@@ -205,6 +215,8 @@ export interface HotelSnapshot {
   outbox: OutboxItem[];
   units: RoomUnit[];
   connected: Record<string, boolean>;
+  integrations: Record<string, string>;
+  integrationEvents: IntegrationEventRecord[];
   role: Role;
   theme: ThemeMode;
   prefs: Prefs;

@@ -4,7 +4,6 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
-import { Grid } from "@astryxdesign/core/Grid";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { Link } from "@astryxdesign/core/Link";
@@ -15,12 +14,12 @@ import { Table } from "@astryxdesign/core/Table";
 import type { TableColumn } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { BRAND } from "@/lib/domain/constants";
 import { hotel } from "@/lib/domain/engine";
 import { ago, formatDay } from "@/lib/domain/format";
 import { availableOn, inventoryDrift } from "@/lib/domain/inventory";
 import { dstr } from "@/lib/domain/seed";
-import { OTAS, PLATFORMS, type Platform } from "@/lib/domain/types";
+import type { IntegrationEventRecord } from "@/lib/domain/types";
+import { INTEGRATIONS, pathLabel, statusLabel, type IntegrationStatus } from "@/lib/integrations/catalog";
 import { useHotel } from "@/lib/store/use-hotel";
 
 export function IntegrationsPage() {
@@ -52,39 +51,53 @@ export function IntegrationsPage() {
   ];
   const jobs = data.syncs.slice(0, 10);
   const activity = data.activity.filter((item) => filter === "All" || item.platform === filter).slice(0, 40);
+  const eventColumns: TableColumn<IntegrationEventRecord>[] = [
+    { key: "source", header: "Source" },
+    { key: "platform", header: "Platform" },
+    { key: "externalRef", header: "Reference" },
+    { key: "status", header: "Result", renderCell: (row) => <StatusBadge status={row.status} /> },
+  ];
+  const activityPlatforms = ["All", ...INTEGRATIONS.map((account) => account.name)];
 
   return (
     <VStack gap={4}>
       <Heading level={1}>Accounts and integrations</Heading>
-      <Text color="secondary">{data.live ? "Data is read from your Supabase project." : "Demo data is held in this browser."} Channel connections are simulated. Real ones need each platform&apos;s approved API access. InnSync never asks for platform passwords.</Text>
-      <Grid columns={{ minWidth: 260, max: 3, repeat: "fit" }} gap={4}>
-        {PLATFORMS.map((platform) => {
-          const bookings = data.bookings.filter((booking) => booking.platform === platform);
-          const connected = data.connected[platform];
-          const last = data.activity.find((item) => item.platform === platform);
-          const ota = (OTAS as readonly string[]).includes(platform);
+      <Text color="secondary">Connect your hotel booking platforms and manage all your integrations. Repull brings in Airbnb, Booking.com and Vrbo. Email covers channels Repull does not, including Expedia. Tripadvisor, the website, walk-ins and iCal stay on their own connections. Supabase keeps the bookings.</Text>
+      <List>
+        {INTEGRATIONS.map((account) => {
+          const current = ((data.integrations && data.integrations[account.id]) || account.status) as IntegrationStatus;
           return (
-            <Card key={platform}>
-              <VStack gap={2}>
-                <Heading level={3}>{platform}</Heading>
-                <Text color="secondary">{!ota ? "Built in" : connected ? "Connected (demo)" : "Not connected"}</Text>
-                <Text type="supporting">{BRAND[platform as Platform].features}</Text>
-                <Text>Bookings {bookings.length} · confirmed {bookings.filter((booking) => booking.status === "Confirmed").length}</Text>
-                <Text type="supporting" color="secondary">Last activity {last ? ago(last.created_at) : "—"}</Text>
-                <HStack gap={2} wrap="wrap">
-                  <Button label="View activity" size="sm" variant="secondary" onClick={() => setFilter(platform)} />
-                  {ota ? (connected ? (
-                    <>
-                      <Button label="Test" size="sm" variant="secondary" onClick={() => hotel().testChannel(platform)} />
-                      <Button label="Disconnect" size="sm" variant="destructive" onClick={() => hotel().setConnected(platform, false)} />
-                    </>
-                  ) : <Button label="Connect" size="sm" variant="primary" onClick={() => hotel().setConnected(platform, true)} />) : null}
+            <ListItem
+              key={account.id}
+              label={account.name}
+              description={`${pathLabel(account.path)} · ${account.summary}`}
+              endContent={
+                <HStack gap={2} vAlign="center">
+                  <StatusBadge status={statusLabel(current)} />
+                  {account.builtIn ? null : (
+                    <Button
+                      label={current === "disconnected" ? "Connect" : "Disconnect"}
+                      size="sm"
+                      variant={current === "disconnected" ? "primary" : "destructive"}
+                      onClick={() => hotel().setIntegration(account.id, current === "disconnected" ? account.connectStatus : "disconnected")}
+                    />
+                  )}
                 </HStack>
-              </VStack>
-            </Card>
+              }
+            />
           );
         })}
-      </Grid>
+      </List>
+      <VStack gap={2}>
+        <Heading level={2}>Incoming events</Heading>
+        <Text color="secondary">Repull and email can report the same booking. InnSync keeps one copy, matched on the hotel, the platform and the booking reference.</Text>
+        <Table
+          data={data.integrationEvents || []}
+          columns={eventColumns}
+          idKey="id"
+          density="compact"
+        />
+      </VStack>
       <Card>
         <VStack gap={3}>
           <HStack hAlign="between" vAlign="center">
@@ -143,7 +156,7 @@ export function IntegrationsPage() {
       <VStack gap={3}>
         <Heading level={2}>Account activity</Heading>
         <SegmentedControl label="Activity platform" value={filter} onChange={setFilter} size="sm">
-          {["All", ...PLATFORMS].map((item) => <SegmentedControlItem key={item} value={item} label={item} />)}
+          {activityPlatforms.map((item) => <SegmentedControlItem key={item} value={item} label={item} />)}
         </SegmentedControl>
         <List>
           {activity.map((item) => <ListItem key={item.id} label={`${item.platform} · ${item.type}`} description={item.text} endContent={<Text type="supporting" color="secondary">{ago(item.created_at)}</Text>} />)}

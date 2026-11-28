@@ -3,7 +3,9 @@ import { CHANNELS, STAFF } from "./constants";
 import { money, nightsBetween, rid, secret } from "./format";
 import { availableOn, freeUnit, inventoryDrift, minAvailable, scarcest } from "./inventory";
 import { dadd, dstr, genSeed, OTAS, PFX, ROOMS, UNITS } from "./seed";
-import { OUTBOUND_EVENTS, PLATFORMS, type Booking, type Endpoint, type HotelSnapshot, type NewBooking, type OutboxItem, type Role, type SyncJob, type ThemeMode } from "./types";
+import { defaultIntegrationState, INTEGRATIONS, type IntegrationStatus } from "@/lib/integrations/catalog";
+import { emailIngestionService, imapSyncService, repullService, type PipelineResult } from "@/lib/integrations/gateway";
+import { OUTBOUND_EVENTS, PLATFORMS, type Booking, type Endpoint, type HotelSnapshot, type IntegrationEventRecord, type NewBooking, type OutboxItem, type Role, type SyncJob, type ThemeMode } from "./types";
 
 const ROOM_NAMES = ROOMS.map((room) => room[0]);
 
@@ -29,6 +31,8 @@ function emptySnapshot(): HotelSnapshot {
     outbox: [],
     units: [],
     connected: Object.fromEntries(PLATFORMS.map((platform) => [platform, true])),
+    integrations: defaultIntegrationState(),
+    integrationEvents: [],
     role: "Manager",
     theme: "auto",
     prefs: { auto: false, mfa: true, alerts: true },
@@ -44,6 +48,7 @@ export const SERVER_SNAPSHOT: HotelSnapshot = emptySnapshot();
 
 export class HotelEngine {
   private snapshot: HotelSnapshot = emptySnapshot();
+  private seenEvents = new Set<string>();
   private listeners = new Set<() => void>();
   private started = false;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -103,6 +108,12 @@ export class HotelEngine {
     this.snapshot.outbox = [];
     this.snapshot.units = UNITS.map((unit) => ({ ...unit }));
     this.snapshot.connected = Object.fromEntries(PLATFORMS.map((platform) => [platform, true]));
+    this.snapshot.integrations = defaultIntegrationState();
+    this.seenEvents = new Set();
+    this.snapshot.integrationEvents = [];
+    this.note(repullService(this.seenEvents, { platform: "Booking.com", externalRef: "BDC-4410", eventId: "repull-bdc-4410", kind: "reservation" }));
+    this.note(emailIngestionService(this.seenEvents, { platform: "Booking.com", externalRef: "BDC-4410", eventId: "mail-bdc-4410", kind: "reservation" }));
+    this.note(imapSyncService(this.seenEvents, { platform: "Expedia", externalRef: "EXP-7781", eventId: "mail-exp-7781", kind: "reservation" }));
   }
 
   private async loadRemote() {
@@ -460,6 +471,27 @@ export class HotelEngine {
     message.assignee = assignee;
     this.patch("messages", message.id, { assignee });
     this.publish();
+  }
+
+  setIntegration(id: string, status: IntegrationStatus) {
+    const account = INTEGRATIONS.find((item) => item.id === id);
+    if (!account || account.builtIn) return;
+    this.snapshot.integrations = { ...this.snapshot.integrations, [id]: status };
+    const via = account.path === "repull" ? "Repull" : account.path === "email" ? "email" : "its own connection";
+    this.log(account.name, status === "disconnected" ? "sync.failed" : "sync.success", status === "disconnected" ? `${account.name} disconnected` : `${account.name} connected through ${via}`);
+    this.publish();
+  }
+
+  private note(result: PipelineResult) {
+    const row: IntegrationEventRecord = {
+      id: "ie_" + rid(),
+      source: result.source,
+      platform: result.platform,
+      externalRef: result.externalRef,
+      status: result.status,
+      received_at: new Date().toISOString(),
+    };
+    this.snapshot.integrationEvents = [row, ...this.snapshot.integrationEvents].slice(0, 40);
   }
 
   setConnected(platform: string, connected: boolean) {
