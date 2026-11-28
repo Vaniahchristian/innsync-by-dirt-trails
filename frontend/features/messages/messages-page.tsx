@@ -7,7 +7,6 @@ import { Grid } from "@astryxdesign/core/Grid";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -41,10 +40,8 @@ export function MessagesPage() {
     <VStack gap={4}>
       <Heading level={1}>Messages and inquiries</Heading>
       <HStack gap={3} vAlign="end" wrap="wrap">
-        <SegmentedControl label="Message filter" value={filter} onChange={setFilter} size="sm">
-          {["All", "Urgent", "Consultations", "Resolved"].map((item) => <SegmentedControlItem key={item} value={item} label={item} />)}
-        </SegmentedControl>
-        <Selector label="Platform" size="sm" value={platform} options={["All", ...PLATFORMS]} onChange={(value) => setPlatform(value || "All")} />
+        <Selector label="Messages" size="sm" presentation="adaptive" value={filter} options={["All", "Urgent", "Consultations", "Resolved"]} onChange={(value) => setFilter(value || "All")} />
+        <Selector label="Platform" size="sm" presentation="adaptive" value={platform} options={["All", ...PLATFORMS]} onChange={(value) => setPlatform(value || "All")} />
       </HStack>
       <Grid columns={{ minWidth: 320, max: 2, repeat: "fit" }} gap={4}>
         <List>

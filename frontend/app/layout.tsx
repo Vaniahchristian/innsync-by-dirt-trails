@@ -4,7 +4,7 @@ import "@/astryx-themes";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "InnSync by Dirt Trails", template: "%s · InnSync" },
+  title: { default: "InnSync", template: "%s · InnSync" },
   description: "Every booking. One dashboard.",
 };
 

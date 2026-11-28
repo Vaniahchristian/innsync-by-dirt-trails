@@ -7,7 +7,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Table, proportional } from "@astryxdesign/core/Table";
 import type { TableColumn } from "@astryxdesign/core/Table";
@@ -51,15 +50,13 @@ export function BookingsPage() {
 
   return (
     <VStack gap={4}>
-      <HStack hAlign="between" vAlign="center">
+      <HStack hAlign="between" vAlign="center" wrap="wrap">
         <Heading level={1}>Reservations</Heading>
         <Button label="Walk-in booking" variant="primary" href="/rooms" as={NextLink} />
       </HStack>
       <HStack gap={3} vAlign="end" wrap="wrap">
-        <SegmentedControl label="Status" value={status} onChange={setStatus} size="sm">
-          {STATUSES.map((item) => <SegmentedControlItem key={item} value={item} label={item} />)}
-        </SegmentedControl>
-        <Selector label="Platform" size="sm" value={platform} options={["All", ...PLATFORMS]} onChange={(value) => setPlatform(value || "All")} />
+        <Selector label="Status" size="sm" presentation="adaptive" value={status} options={STATUSES} onChange={(value) => setStatus(value || "All")} />
+        <Selector label="Platform" size="sm" presentation="adaptive" value={platform} options={["All", ...PLATFORMS]} onChange={(value) => setPlatform(value || "All")} />
       </HStack>
       <Text color="secondary">Showing {rows.length} of {data.bookings.length} reservations. Booking value is not money received.</Text>
       {current ? <BookingDetail booking={current} /> : <Text color="secondary">Select a reservation to see details and actions.</Text>}
@@ -71,7 +68,7 @@ export function BookingsPage() {
 function BookingDetail({ booking }: { booking: Booking }) {
   const next = ["Confirmed", "Checked In", "Checked Out", "Cancelled"].filter((status) => status !== booking.status);
   return (
-    <Card width={480}>
+    <Card>
       <VStack gap={2}>
         <Heading level={2}>{booking.id}</Heading>
         <Text>{booking.guest}</Text>

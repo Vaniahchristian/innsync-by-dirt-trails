@@ -6,7 +6,7 @@ import { Grid } from "@astryxdesign/core/Grid";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Selector } from "@astryxdesign/core/Selector";
 import { money } from "@/lib/domain/format";
 import { sourceReport } from "@/lib/domain/reports";
 import { PLATFORMS } from "@/lib/domain/types";
@@ -23,10 +23,7 @@ export function ReportsPage() {
   return (
     <VStack gap={4}>
       <Heading level={1}>Reports</Heading>
-      <SegmentedControl label="Range" value={days} onChange={setDays} size="sm">
-        <SegmentedControlItem value="7" label="Last 7 days" />
-        <SegmentedControlItem value="30" label="Last 30 days" />
-      </SegmentedControl>
+      <Selector label="Range" size="sm" presentation="adaptive" value={days} options={[{ value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }]} onChange={(value) => setDays(value || "7")} />
       <Grid columns={{ minWidth: 320, max: 2, repeat: "fit" }} gap={4}>
         <Card>
           <VStack gap={3}>

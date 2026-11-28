@@ -8,7 +8,6 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Table } from "@astryxdesign/core/Table";
 import type { TableColumn } from "@astryxdesign/core/Table";
@@ -155,9 +154,7 @@ export function IntegrationsPage() {
       </Card>
       <VStack gap={3}>
         <Heading level={2}>Account activity</Heading>
-        <SegmentedControl label="Activity platform" value={filter} onChange={setFilter} size="sm">
-          {activityPlatforms.map((item) => <SegmentedControlItem key={item} value={item} label={item} />)}
-        </SegmentedControl>
+        <Selector label="Activity platform" size="sm" presentation="adaptive" value={filter} options={activityPlatforms} onChange={(value) => setFilter(value || "All")} />
         <List>
           {activity.map((item) => <ListItem key={item.id} label={`${item.platform} · ${item.type}`} description={item.text} endContent={<Text type="supporting" color="secondary">{ago(item.created_at)}</Text>} />)}
         </List>

@@ -10,7 +10,7 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Table } from "@astryxdesign/core/Table";
 import type { TableColumn } from "@astryxdesign/core/Table";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -78,9 +78,7 @@ export function DashboardPage() {
         <Heading level={1}>{hello.text}</Heading>
         <Text color="secondary">All your booking platforms, messages and reservations in one place.</Text>
       </VStack>
-      <SegmentedControl label="Booking platform" value={platform} onChange={setPlatform} size="sm">
-        {FILTERS.map((name) => <SegmentedControlItem key={name} value={name} label={name} />)}
-      </SegmentedControl>
+      <Selector label="Platform" size="sm" presentation="adaptive" value={platform} options={FILTERS} onChange={(value) => setPlatform(value || "All Platforms")} />
       <Grid columns={{ minWidth: 220, max: 4, repeat: "fit" }} gap={4}>
         <Metric label="Bookings today" value={String(createdToday.length)} note={`${createdToday.length >= createdYesterday ? "Up" : "Down"} ${Math.abs(createdToday.length - createdYesterday)} vs. yesterday`} />
         <Metric label="Open messages" value={String(open.length)} note={`${open.filter((message) => message.kind === "u").length} urgent`} />
@@ -109,21 +107,28 @@ export function DashboardPage() {
         </Card>
       </Grid>
       <Divider />
-      <HStack hAlign="between" vAlign="center">
+      <HStack hAlign="between" vAlign="center" wrap="wrap">
         <Heading level={2}>Booking platforms</Heading>
         <Link as={NextLink} href="/integrations">Manage accounts</Link>
       </HStack>
       <Table data={platformRows} columns={columns} idKey="id" density="compact" hasHover />
       <Divider />
-      <HStack hAlign="between" vAlign="center">
+      <HStack hAlign="between" vAlign="center" wrap="wrap">
         <Heading level={2}>Inbox</Heading>
         <Link as={NextLink} href="/messages">View all messages</Link>
       </HStack>
-      <SegmentedControl label="Inbox" value={inbox} onChange={setInbox} size="sm">
-        <SegmentedControlItem value="u" label={`Urgent (${open.filter((message) => message.kind === "u").length})`} />
-        <SegmentedControlItem value="c" label={`Consultations (${open.filter((message) => message.kind === "c").length})`} />
-        <SegmentedControlItem value="a" label={`All (${open.length})`} />
-      </SegmentedControl>
+      <Selector
+        label="Inbox"
+        size="sm"
+        presentation="adaptive"
+        value={inbox}
+        options={[
+          { value: "u", label: `Urgent (${open.filter((message) => message.kind === "u").length})` },
+          { value: "c", label: `Consultations (${open.filter((message) => message.kind === "c").length})` },
+          { value: "a", label: `All (${open.length})` },
+        ]}
+        onChange={(value) => setInbox(value || "u")}
+      />
       <List>
         {inboxRows.map((message) => (
           <ListItem key={message.id} label={message.subject} description={`${message.platform} · ${message.body}`} href="/messages" endContent={<Text type="supporting" color="secondary">{ago(message.received_at)}</Text>} />
@@ -131,14 +136,11 @@ export function DashboardPage() {
       </List>
       {inboxRows.length === 0 ? <Text color="secondary">No messages for this view.</Text> : null}
       <Divider />
-      <HStack hAlign="between" vAlign="center">
+      <HStack hAlign="between" vAlign="center" wrap="wrap">
         <Heading level={2}>Today</Heading>
         <Link as={NextLink} href="/bookings">View all reservations</Link>
       </HStack>
-      <SegmentedControl label="Today's bookings" value={arrivals} onChange={setArrivals} size="sm">
-        <SegmentedControlItem value="upcoming" label="Upcoming" />
-        <SegmentedControlItem value="in" label="Checked in" />
-      </SegmentedControl>
+      <Selector label="Today's bookings" size="sm" presentation="adaptive" value={arrivals} options={[{ value: "upcoming", label: "Upcoming" }, { value: "in", label: "Checked in" }]} onChange={(value) => setArrivals(value || "upcoming")} />
       <Table data={shown} columns={stayColumns} idKey="id" density="compact" hasHover />
       {shown.length === 0 ? <Text color="secondary">No bookings for this platform today.</Text> : null}
     </VStack>

@@ -585,6 +585,11 @@
     background-color: var(--color-accent-muted);
   }
 
+  .astryx-mobile-nav-drawer {
+    max-width: 100vw;
+    width: 100vw;
+  }
+
   .astryx-text[data-color="primary"] { color: var(--color-text-primary); }
 
   .astryx-heading[data-color="primary"] { color: var(--color-text-primary); }

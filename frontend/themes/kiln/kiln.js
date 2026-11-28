@@ -475,6 +475,12 @@ export const kilnTheme = {
       "selected": {
         "backgroundColor": "var(--color-accent-muted)"
       }
+    },
+    "mobile-nav-drawer": {
+      "base": {
+        "maxWidth": "100vw",
+        "width": "100vw"
+      }
     }
   },
   __onDark: {

@@ -8,7 +8,7 @@ import { Grid } from "@astryxdesign/core/Grid";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { Link } from "@astryxdesign/core/Link";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Table } from "@astryxdesign/core/Table";
 import type { TableColumn } from "@astryxdesign/core/Table";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -77,19 +77,14 @@ export function CashPage() {
   return (
     <VStack gap={4}>
       <Heading level={1}>Cash flow · {label}</Heading>
-      <SegmentedControl label="Month" value={offset} onChange={(value) => { setOffset(value); setReport(false); }} size="sm">
-        <SegmentedControlItem value="0" label="This month" />
-        <SegmentedControlItem value="1" label="Last month" />
-      </SegmentedControl>
+      <Selector label="Month" size="sm" presentation="adaptive" value={offset} options={[{ value: "0", label: "This month" }, { value: "1", label: "Last month" }]} onChange={(value) => { setOffset(value || "0"); setReport(false); }} />
       <Grid columns={{ minWidth: 180, max: 4, repeat: "fit" }} gap={4}>
         <Metric label="Cash received" value={money(window.inflow)} />
         <Metric label="Refunds" value={money(window.refunds)} />
         <Metric label="Net inflow" value={money(window.inflow - window.refunds)} />
         <Metric label="Expected" value={money(window.expected)} />
       </Grid>
-      <SegmentedControl label="Transactions" value={filter} onChange={setFilter} size="sm">
-        {["All", "Received", "Pending", "Refunded"].map((item) => <SegmentedControlItem key={item} value={item} label={item} />)}
-      </SegmentedControl>
+      <Selector label="Transactions" size="sm" presentation="adaptive" value={filter} options={["All", "Received", "Pending", "Refunded"]} onChange={(value) => setFilter(value || "All")} />
       <Table data={transactions} columns={columns} idKey="id" density="compact" hasHover />
       {transactions.length === 0 ? <Text color="secondary">No transactions.</Text> : null}
       <Card>

@@ -30,6 +30,18 @@
       "source": "property",
       "on": "side-nav-item",
       "state": "selected"
+    },
+    {
+      "thing": "max-width",
+      "value": "100vw",
+      "source": "property",
+      "on": "mobile-nav-drawer"
+    },
+    {
+      "thing": "width",
+      "value": "100vw",
+      "source": "property",
+      "on": "mobile-nav-drawer"
     }
   ],
   "lifted": [],
