@@ -8,17 +8,19 @@ Show Repull-supported providers (Airbnb, Booking.com, Vrbo) and connected email 
 
 Sync messages from each mailbox into a private, account-scoped index with stable message and thread IDs. Store sender, subject, received time, sanitized text, and sync cursor. Run classification on new or changed threads in a Supabase Edge Function and save actionable highlights. Deduplicate repeated notices and preserve a link to the source email. A booking inquiry is never called a confirmed reservation unless a booking record confirms it.
 
-Implemented locally: triage jobs are associated with a mailbox and page; saved highlights appear on Email and Dashboard; a dashboard visit reviews the latest page of each connected inbox (up to five), reusing recent jobs. A durable background mailbox index and notifications independent of visits still remain.
+Implemented locally: triage jobs are associated with a mailbox and page; keyword + AI flags for booking/inquiry/cancellation/urgent; saved highlights appear on Email and Dashboard; Email auto-flags the visible page on load (no manual Analyze button). Staff see subject and sender only; bodies stay server-side. AI drafts replies that staff must approve before SMTP send (`POST /api/email/reply`). A durable background mailbox index and notifications independent of visits still remain.
 
 ## 3. Site-wide assistant
 
-Add a persistent assistant panel to the operations shell. Its server-side retrieval layer searches the mail index and reads relevant InnSync records (bookings, messages, room inventory, payments, sync health). Send only the selected evidence to the AI model. Return concise answers with source links and timestamps, and say when the evidence is insufficient. The assistant starts read-only; actions such as replying or changing a booking require a separate, explicit workflow.
+Add a persistent assistant panel to the operations shell. Its server-side retrieval layer searches the mail index and reads relevant InnSync records (bookings, messages, room inventory, payments, sync health). Send only the selected evidence to the AI model. Return concise answers with source links and timestamps, and say when the evidence is insufficient.
 
-Implemented locally: read-only assistant panel on every operations page; sends a bounded snapshot of currently loaded records and saved email highlights to an async Edge Function. The full retrieval layer and long-running conversation memory remain future work.
+Implemented locally: read-only assistant panel on every operations page; sends a bounded snapshot of currently loaded records and saved email highlights to an async Edge Function. Email reply is a separate staff-approved SMTP workflow, not auto-send. The full retrieval layer and long-running conversation memory remain future work.
 
 ## 4. Proactive briefing
 
 Show the highest priority saved highlights on the dashboard and in the assistant panel. Let a user dismiss or resolve each item without deleting its source. Run periodic ingestion and analysis independently of page visits so Vercel request duration does not govern mailbox processing.
+
+Implemented locally: dashboard Email alerts card with booking/inquiry counts and Refresh alerts; deep-links highlight the inbox row without opening message bodies.
 
 ## Delivery checks
 

@@ -171,6 +171,35 @@ export async function readImapPageForTriage(config: MailboxConfig, page: number,
   }
 }
 
+/** Loads envelope fields needed to send an approved reply. Does not return body text. */
+export async function getImapReplyTarget(config: MailboxConfig, messageId: string) {
+  const mailbox = await readyMailbox(config);
+  const client = imapClient(mailbox);
+  try {
+    await client.connect();
+    const lock = await client.getMailboxLock(mailbox.folder || "INBOX");
+    try {
+      const fetched = await client.fetchOne(messageId, { envelope: true, uid: true }, { uid: true });
+      if (!fetched) return null;
+      const envelope = fetched.envelope;
+      if (!envelope) return null;
+      const replyTo = envelope.replyTo?.[0] || envelope.from?.[0];
+      const to = replyTo?.address || "";
+      if (!to) return null;
+      return {
+        to,
+        subject: envelope.subject || "(no subject)",
+        messageId: envelope.messageId || "",
+        references: envelope.messageId || "",
+      };
+    } finally {
+      lock.release();
+    }
+  } finally {
+    await closeImap(client);
+  }
+}
+
 /** Reads recent inbox headers. Does not mark messages as read. */
 export async function listImapInbox(limit = 20, config?: MailboxConfig, page = 1) {
   let mailbox: MailboxConfig;

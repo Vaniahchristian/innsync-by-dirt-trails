@@ -4,11 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { EmailBriefing } from "@/components/email-briefing";
@@ -16,7 +18,7 @@ import { ago } from "@/lib/domain/format";
 
 interface Account { id: string; username: string; host: string; port: number; folder: string; passwordSet: boolean; authType?: string }
 interface Message { id: string; from: string; subject: string; date: string; seen: boolean }
-interface Highlight { id: string; category: string; summary: string; priority: string }
+interface Highlight { id: string; category: string; summary: string; priority: string; draftReply?: string }
 type Feedback = { status: "info" | "warning" | "error" | "success"; title: string; description?: string };
 
 function feedbackVariant(status: Feedback["status"]): "default" | "destructive" | "success" | "warning" | "info" {
@@ -24,6 +26,13 @@ function feedbackVariant(status: Feedback["status"]): "default" | "destructive" 
   if (status === "success") return "success";
   if (status === "warning") return "warning";
   return "info";
+}
+
+function flagVariant(category: string): "default" | "success" | "warning" | "info" | "destructive" | "secondary" {
+  if (category === "booking") return "info";
+  if (category === "inquiry") return "warning";
+  if (category === "cancellation" || category === "urgent") return "destructive";
+  return "secondary";
 }
 
 function InboxSkeleton({ rows = 10 }: { rows?: number }) {
@@ -89,7 +98,9 @@ export function EmailPage() {
   const [total, setTotal] = useState(0);
   const [loadingInbox, setLoadingInbox] = useState(false);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
-  const [analyzing, setAnalyzing] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [sendingId, setSendingId] = useState<string | null>(null);
   const [host, setHost] = useState("");
   const [port, setPort] = useState("993");
   const [username, setUsername] = useState("");
@@ -124,6 +135,71 @@ export function EmailPage() {
     setSelected((current) => (rows.some((row) => row.id === current) ? current : rows[0]?.id || ""));
     setAccountsReady(true);
   }, []);
+
+  const applyHighlights = useCallback((rows: Highlight[]) => {
+    setHighlights(rows);
+    setDrafts((current) => {
+      const next = { ...current };
+      for (const row of rows) {
+        if (next[row.id] === undefined) next[row.id] = row.draftReply || "";
+      }
+      return next;
+    });
+  }, []);
+
+  const scanPage = useCallback(async (accountId: string, pageNumber: number, silent = false) => {
+    if (!accountId) return;
+    setScanning(true);
+    try {
+      const response = await fetch("/api/email/triage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: accountId, page: pageNumber }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not flag messages.");
+      if (data.status === "complete") {
+        applyHighlights(data.highlights || []);
+        if (!silent && data.highlights?.length) {
+          announce({
+            status: "success",
+            title: "Flags ready",
+            description: `${data.highlights.length} booking or inquiry alerts on this page.`,
+          });
+        }
+        return;
+      }
+      if (!data.id) throw new Error("Flagging did not start.");
+      for (let attempt = 0; attempt < 45; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const check = await fetch(`/api/email/triage?id=${encodeURIComponent(data.id)}`, { cache: "no-store" });
+        const job = await check.json();
+        if (!check.ok || job.status === "failed") throw new Error(job.error || "Could not flag messages.");
+        if (job.status === "complete") {
+          applyHighlights(job.highlights || []);
+          if (!silent && job.highlights?.length) {
+            announce({
+              status: "success",
+              title: "Flags ready",
+              description: `${job.highlights.length} booking or inquiry alerts on this page.`,
+            });
+          }
+          return;
+        }
+      }
+      throw new Error("Flagging is taking longer than expected.");
+    } catch (error) {
+      if (!silent) {
+        announce({
+          status: "error",
+          title: "Flagging failed",
+          description: error instanceof Error ? error.message : "Could not flag messages.",
+        });
+      }
+    } finally {
+      setScanning(false);
+    }
+  }, [applyHighlights]);
 
   useEffect(() => {
     void refreshAccounts().catch(() => {
@@ -175,6 +251,7 @@ export function EmailPage() {
       setUnseen(0);
       setLoadingInbox(false);
       setInboxError(null);
+      setHighlights([]);
       return;
     }
     let cancelled = false;
@@ -194,8 +271,10 @@ export function EmailPage() {
         setUnseen(data.unseen || 0);
         setPages(data.pages || 0);
         setTotal(data.exists || 0);
-        setLoadedPage(typeof data.page === "number" ? data.page : page);
+        const nextPage = typeof data.page === "number" ? data.page : page;
+        setLoadedPage(nextPage);
         setLoadingInbox(false);
+        void scanPage(selected, nextPage, true);
       })
       .catch((error) => {
         if (cancelled) return;
@@ -212,52 +291,7 @@ export function EmailPage() {
     return () => {
       cancelled = true;
     };
-  }, [selected, page]);
-
-  async function analyze() {
-    setAnalyzing(true);
-    setHighlights([]);
-    announce({ status: "info", title: "Analyzing this page", description: "Reviewing the visible messages." });
-    try {
-      const response = await fetch("/api/email/triage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: selected, page: loadedPage }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "AI analysis failed.");
-      if (data.status === "complete") {
-        setHighlights(data.highlights || []);
-        announce({
-          status: "success",
-          title: data.highlights?.length ? "Analysis ready" : "No action items",
-          description: data.highlights?.length ? `${data.highlights.length} highlights found on this page.` : "Nothing urgent stood out on this page.",
-        });
-        return;
-      }
-      if (!data.id) throw new Error("Analysis did not start.");
-      for (let attempt = 0; attempt < 45; attempt += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        const check = await fetch(`/api/email/triage?id=${encodeURIComponent(data.id)}`, { cache: "no-store" });
-        const job = await check.json();
-        if (!check.ok || job.status === "failed") throw new Error(job.error || "AI analysis failed.");
-        if (job.status === "complete") {
-          setHighlights(job.highlights || []);
-          announce({
-            status: "success",
-            title: job.highlights?.length ? "Analysis ready" : "No action items",
-            description: job.highlights?.length ? `${job.highlights.length} highlights found on this page.` : "Nothing urgent stood out on this page.",
-          });
-          return;
-        }
-      }
-      throw new Error("Analysis is taking longer than expected. Try again shortly.");
-    } catch (error) {
-      announce({ status: "error", title: "Analysis failed", description: error instanceof Error ? error.message : "AI analysis failed." });
-    } finally {
-      setAnalyzing(false);
-    }
-  }
+  }, [selected, page, scanPage]);
 
   async function connect() {
     const nextHost = host.trim();
@@ -317,6 +351,7 @@ export function EmailPage() {
 
   const active = accounts.find((account) => account.id === selected);
   const waiting = loadingInbox || (Boolean(selected) && page !== loadedPage);
+  const flagsById = new Map(highlights.map((item) => [item.id, item]));
 
   async function disconnect() {
     if (!selected) return;
@@ -343,19 +378,74 @@ export function EmailPage() {
     }
   }
 
+  async function sendDraft(item: Highlight) {
+    const body = (drafts[item.id] || "").trim();
+    if (!selected || !body) {
+      announce({ status: "error", title: "Draft empty", description: "Edit the draft before approving send." });
+      return;
+    }
+    setSendingId(item.id);
+    try {
+      const response = await fetch("/api/email/reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId: selected, messageId: item.id, body }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Could not send reply.");
+      announce({
+        status: "success",
+        title: "Reply sent",
+        description: data.to ? `Sent to ${data.to}.` : "Approved reply was sent.",
+      });
+      setHighlights((rows) => rows.filter((row) => row.id !== item.id));
+      setDrafts((current) => {
+        const next = { ...current };
+        delete next[item.id];
+        return next;
+      });
+    } catch (error) {
+      announce({
+        status: "error",
+        title: "Send failed",
+        description: error instanceof Error ? error.message : "Could not send reply.",
+      });
+    } finally {
+      setSendingId(null);
+    }
+  }
+
+  function discardDraft(id: string) {
+    setHighlights((rows) => rows.filter((row) => row.id !== id));
+    setDrafts((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Email</h1>
-          <p className="text-sm text-muted-foreground">Connected inboxes and the conversations that need attention.</p>
+          <p className="text-sm text-muted-foreground">
+            Subject and sender only. AI flags bookings and inquiries, then drafts replies for staff approval.
+          </p>
         </div>
         <Button onClick={() => { setAdding(!adding); if (!adding) setFeedback(null); }}>{adding ? "Close" : "Connect email"}</Button>
       </div>
 
       {feedback ? <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback(null)} /> : null}
 
-      {signInRequired ? <Alert variant="info"><AlertTitle>Staff sign-in required</AlertTitle><AlertDescription><Link href="/sign-in" className="underline">Sign in</Link> to view connected inboxes and email highlights.</AlertDescription></Alert> : null}
+      {signInRequired ? (
+        <Alert variant="info">
+          <AlertTitle>Staff sign-in required</AlertTitle>
+          <AlertDescription>
+            <Link href="/sign-in" className="underline">Sign in</Link> to view connected inboxes and email alerts.
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       <EmailBriefing />
 
@@ -466,6 +556,7 @@ export function EmailPage() {
           {active && !waiting && !inboxError ? (
             <p className="text-sm text-muted-foreground">
               {unseen} unread · {total} messages · 10 per page
+              {scanning ? " · Flagging…" : ""}
             </p>
           ) : null}
           {active && waiting ? (
@@ -477,18 +568,30 @@ export function EmailPage() {
           {waiting ? <InboxSkeleton /> : null}
           {!waiting && !inboxError && messages.length ? (
             <div className="divide-y rounded-xl border bg-card">
-              {messages.map((message) => (
-                <div key={message.id} className={cn("flex items-start justify-between gap-3 px-4 py-3 text-sm", searchParams.get("message") === message.id && "bg-accent")}>
-                  <div className="min-w-0">
-                    <p className={cn("truncate font-medium", !message.seen && "font-semibold")}>{message.subject}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {message.from}
-                      {!message.seen ? " · Unread" : ""}
-                    </p>
+              {messages.map((message) => {
+                const flag = flagsById.get(message.id);
+                return (
+                  <div
+                    key={message.id}
+                    className={cn(
+                      "flex items-start justify-between gap-3 px-4 py-3 text-sm",
+                      searchParams.get("message") === message.id && "bg-accent",
+                    )}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className={cn("truncate font-medium", !message.seen && "font-semibold")}>{message.subject}</p>
+                        {flag ? <Badge variant={flagVariant(flag.category)}>{flag.category}</Badge> : null}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {message.from}
+                        {!message.seen ? " · Unread" : ""}
+                      </p>
+                    </div>
+                    {message.date ? <span className="shrink-0 text-xs text-muted-foreground">{ago(message.date)}</span> : null}
                   </div>
-                  {message.date ? <span className="shrink-0 text-xs text-muted-foreground">{ago(message.date)}</span> : null}
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : null}
           {!waiting && !inboxError && !messages.length ? (
@@ -512,30 +615,55 @@ export function EmailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>AI assistant</CardTitle>
+          <CardTitle>Flagged messages & draft replies</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          <p className="text-sm text-muted-foreground">Review the 10 messages on this page for booking requests and inquiries. No replies are sent.</p>
-          {active ? (
-            <Button disabled={analyzing || waiting || Boolean(inboxError)} onClick={() => void analyze()}>
-              {analyzing ? "Analyzing…" : "Analyze this page"}
-            </Button>
-          ) : null}
-          {analyzing ? <HighlightSkeleton /> : null}
-          {!analyzing && highlights.length ? (
-            <div className="divide-y rounded-lg border">
-              {highlights.map((item) => (
-                <div key={item.id} className="px-4 py-3 text-sm">
-                  <p className="font-medium">{item.summary}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {item.category} · {item.priority} priority · {messages.find((message) => message.id === item.id)?.subject || "Email"}
-                  </p>
-                </div>
-              ))}
+        <CardContent className="flex flex-col gap-3">
+          <p className="text-sm text-muted-foreground">
+            Booking and inquiry flags appear automatically. Edit a draft, then approve send. Message bodies stay off this screen.
+          </p>
+          {scanning ? <HighlightSkeleton /> : null}
+          {!scanning && highlights.length ? (
+            <div className="flex flex-col gap-3">
+              {highlights.map((item) => {
+                const subject = messages.find((message) => message.id === item.id)?.subject || "Email";
+                return (
+                  <div key={item.id} className="rounded-lg border p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={flagVariant(item.category)}>{item.category}</Badge>
+                      <span className="text-xs text-muted-foreground">{item.priority} priority</span>
+                    </div>
+                    <p className="mt-2 text-sm font-medium">{item.summary}</p>
+                    <p className="text-xs text-muted-foreground">{subject}</p>
+                    <Field className="mt-3">
+                      <FieldLabel>Draft reply</FieldLabel>
+                      <Textarea
+                        value={drafts[item.id] ?? ""}
+                        onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
+                        rows={4}
+                        placeholder="AI draft appears here when available. Staff must approve before send."
+                      />
+                    </Field>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        disabled={sendingId === item.id || !(drafts[item.id] || "").trim()}
+                        onClick={() => void sendDraft(item)}
+                      >
+                        {sendingId === item.id ? "Sending…" : "Approve & send"}
+                      </Button>
+                      <Button size="sm" variant="secondary" disabled={sendingId === item.id} onClick={() => discardDraft(item.id)}>
+                        Discard
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           ) : null}
-          {!analyzing && !highlights.length ? (
-            <p className="text-sm text-muted-foreground">{active ? "No highlights for this page yet." : "Connect an inbox to see highlights."}</p>
+          {!scanning && !highlights.length ? (
+            <p className="text-sm text-muted-foreground">
+              {active ? "No booking or inquiry flags on this page yet." : "Connect an inbox to see flags."}
+            </p>
           ) : null}
         </CardContent>
       </Card>
