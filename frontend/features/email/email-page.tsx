@@ -15,6 +15,7 @@ import { toast } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { EmailBriefing } from "@/components/email-briefing";
 import { ago } from "@/lib/domain/format";
+import { flagFromKeywords, mergeKeywordFlags } from "@/lib/integrations/email-keywords";
 
 interface Account { id: string; username: string; host: string; port: number; folder: string; passwordSet: boolean; authType?: string }
 interface Message { id: string; from: string; subject: string; date: string; seen: boolean }
@@ -136,19 +137,22 @@ export function EmailPage() {
     setAccountsReady(true);
   }, []);
 
-  const applyHighlights = useCallback((rows: Highlight[]) => {
-    setHighlights(rows);
+  const applyHighlights = useCallback((rows: Highlight[], messagesForKeywords: Message[] = []) => {
+    const merged = mergeKeywordFlags(rows, flagFromKeywords(messagesForKeywords)) as Highlight[];
+    setHighlights(merged);
     setDrafts((current) => {
       const next = { ...current };
-      for (const row of rows) {
+      for (const row of merged) {
         if (next[row.id] === undefined) next[row.id] = row.draftReply || "";
       }
       return next;
     });
   }, []);
 
-  const scanPage = useCallback(async (accountId: string, pageNumber: number, silent = false) => {
+  const scanPage = useCallback(async (accountId: string, pageNumber: number, pageMessages: Message[] = [], silent = false) => {
     if (!accountId) return;
+    // Instant subject/sender flags so "Booking …" never waits on AI or a stale empty cache.
+    applyHighlights([], pageMessages);
     setScanning(true);
     try {
       const response = await fetch("/api/email/triage", {
@@ -159,12 +163,13 @@ export function EmailPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not flag messages.");
       if (data.status === "complete") {
-        applyHighlights(data.highlights || []);
-        if (!silent && data.highlights?.length) {
+        applyHighlights(data.highlights || [], pageMessages);
+        if (!silent && (data.highlights?.length || flagFromKeywords(pageMessages).length)) {
+          const total = mergeKeywordFlags(data.highlights || [], flagFromKeywords(pageMessages)).length;
           announce({
             status: "success",
             title: "Flags ready",
-            description: `${data.highlights.length} booking or inquiry alerts on this page.`,
+            description: `${total} booking or inquiry alerts on this page.`,
           });
         }
         return;
@@ -176,12 +181,13 @@ export function EmailPage() {
         const job = await check.json();
         if (!check.ok || job.status === "failed") throw new Error(job.error || "Could not flag messages.");
         if (job.status === "complete") {
-          applyHighlights(job.highlights || []);
-          if (!silent && job.highlights?.length) {
+          applyHighlights(job.highlights || [], pageMessages);
+          if (!silent && (job.highlights?.length || flagFromKeywords(pageMessages).length)) {
+            const total = mergeKeywordFlags(job.highlights || [], flagFromKeywords(pageMessages)).length;
             announce({
               status: "success",
               title: "Flags ready",
-              description: `${job.highlights.length} booking or inquiry alerts on this page.`,
+              description: `${total} booking or inquiry alerts on this page.`,
             });
           }
           return;
@@ -189,6 +195,8 @@ export function EmailPage() {
       }
       throw new Error("Flagging is taking longer than expected.");
     } catch (error) {
+      // Keep subject keyword flags even when triage fails.
+      applyHighlights([], pageMessages);
       if (!silent) {
         announce({
           status: "error",
@@ -267,14 +275,15 @@ export function EmailPage() {
       .then(({ response, data }) => {
         if (cancelled) return;
         if (!response.ok) throw new Error(data.error || "Could not read this inbox.");
-        setMessages(data.messages || []);
+        const nextMessages: Message[] = data.messages || [];
+        setMessages(nextMessages);
         setUnseen(data.unseen || 0);
         setPages(data.pages || 0);
         setTotal(data.exists || 0);
         const nextPage = typeof data.page === "number" ? data.page : page;
         setLoadedPage(nextPage);
         setLoadingInbox(false);
-        void scanPage(selected, nextPage, true);
+        void scanPage(selected, nextPage, nextMessages, true);
       })
       .catch((error) => {
         if (cancelled) return;

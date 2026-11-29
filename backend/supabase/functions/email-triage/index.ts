@@ -6,7 +6,7 @@ type Highlight = { id: string; category: string; summary: string; priority: stri
 const KEYWORDS: Array<{ pattern: RegExp; category: string; priority: string }> = [
   { pattern: /\b(cancel+ation|cancelled|canceled)\b/i, category: "cancellation", priority: "high" },
   { pattern: /\b(urgent|asap|immediately)\b/i, category: "urgent", priority: "high" },
-  { pattern: /\b(bookings?|reservations?|reserve|check[-\s]?in|check[-\s]?out)\b/i, category: "booking", priority: "high" },
+  { pattern: /\b(bookings?|reservations?|reserve|booked|check[-\s]?in|check[-\s]?out)\b/i, category: "booking", priority: "high" },
   { pattern: /\b(inquir(?:y|ies)|enquir(?:y|ies)|availability|quote|rates?)\b/i, category: "inquiry", priority: "normal" },
 ];
 
@@ -115,7 +115,11 @@ Deno.serve(async (request) => {
     .eq("account_id", accountId).eq("page", page)
     .gte("created_at", new Date(Date.now() - 30 * 60 * 1000).toISOString())
     .order("created_at", { ascending: false }).limit(1).maybeSingle() : { data: null };
-  if (recent && recent.status !== "failed") return json(recent, recent.status === "pending" ? 202 : 200);
+  // Reuse recent jobs, but never keep an empty "complete" forever — keyword/AI misses must be re-scanned.
+  if (recent && recent.status === "pending") return json(recent, 202);
+  if (recent && recent.status === "complete" && Array.isArray(recent.highlights) && recent.highlights.length > 0) {
+    return json(recent, 200);
+  }
   const emails: Email[] = body.emails;
   const { data, error } = await db.from("email_ai_jobs").insert({ account_id: accountId, page }).select("id").single();
   if (error || !data) return json({ error: "Could not start analysis." }, 500);

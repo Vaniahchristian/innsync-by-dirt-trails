@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { LogOut, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AssistantPanel } from "@/components/assistant-panel";
+import { EmailAlertBell, EmailNavBadge } from "@/components/email-alert-bell";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { NAV } from "@/lib/domain/constants";
@@ -32,13 +33,16 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
                   href={item.href}
                   onClick={onNavigate}
                   className={cn(
-                    "block rounded-md px-3 py-2 text-sm transition-colors",
+                    "flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors",
                     active
                       ? "bg-primary text-primary-foreground"
                       : "text-foreground/80 hover:bg-accent hover:text-accent-foreground",
                   )}
                 >
-                  {item.label}
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {item.href === "/email" ? (
+                    <EmailNavBadge className={active ? "bg-primary-foreground text-primary" : undefined} />
+                  ) : null}
                 </Link>
               );
             })}
@@ -86,10 +90,22 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
               </SheetContent>
             </Sheet>
             <div className="text-sm font-semibold tracking-tight">InnSync</div>
-            <div className="ml-auto flex items-center gap-2"><AssistantPanel /><Button variant="ghost" size="icon" aria-label="Sign out" onClick={() => void signOut()}><LogOut className="size-4" /></Button></div>
+            <div className="ml-auto flex items-center gap-2">
+              <EmailAlertBell />
+              <AssistantPanel />
+              <Button variant="ghost" size="icon" aria-label="Sign out" onClick={() => void signOut()}>
+                <LogOut className="size-4" />
+              </Button>
+            </div>
           </header>
 
-          <div className="hidden items-center justify-end gap-2 border-b border-border bg-background px-8 py-3 lg:flex"><AssistantPanel /><Button variant="ghost" size="sm" className="gap-2" onClick={() => void signOut()}><LogOut className="size-4" /> Sign out</Button></div>
+          <div className="hidden items-center justify-end gap-2 border-b border-border bg-background px-8 py-3 lg:flex">
+            <EmailAlertBell />
+            <AssistantPanel />
+            <Button variant="ghost" size="sm" className="gap-2" onClick={() => void signOut()}>
+              <LogOut className="size-4" /> Sign out
+            </Button>
+          </div>
 
           <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
         </div>
