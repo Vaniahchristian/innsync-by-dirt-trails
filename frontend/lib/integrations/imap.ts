@@ -1,11 +1,11 @@
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
-import { enqueueMail, readMailbox } from "./mailbox-store";
+import { enqueueMail, readMailbox, type MailboxConfig } from "./mailbox-store";
 import { htmlToText, parseOtaEmail } from "./mail";
 
 /** Logs into the hotel mailbox over IMAPS (port 993) and queues unseen OTA mail. */
-export async function pollCpanelImapInbox() {
-  const mailbox = await readMailbox();
+export async function pollCpanelImapInbox(config?: MailboxConfig) {
+  const mailbox = config || await readMailbox();
   if (!mailbox.password) {
     return { ok: false as const, error: "Add the mailbox password in Settings. InnSync does not store it in the browser." };
   }
@@ -63,9 +63,35 @@ export interface InboxRow {
   seen: boolean;
 }
 
+/** Reads message text for assistant triage without changing read flags. */
+export async function readImapPageForTriage(config: MailboxConfig, page: number, limit = 10) {
+  const client = new ImapFlow({ host: config.host, port: config.port || 993, secure: true,
+    auth: { user: config.username, pass: config.password }, logger: false });
+  try {
+    await client.connect();
+    const lock = await client.getMailboxLock(config.folder || "INBOX");
+    try {
+      const exists = client.mailbox && typeof client.mailbox === "object" ? client.mailbox.exists : 0;
+      const end = Math.max(0, exists - (page - 1) * limit);
+      const start = Math.max(1, end - limit + 1);
+      if (end < start) return [];
+      const messages: Array<{ id: string; from: string; subject: string; text: string }> = [];
+      for await (const message of client.fetch(`${start}:${end}`, { envelope: true, uid: true, source: true })) {
+        if (!message.source) continue;
+        const parsed = await simpleParser(message.source);
+        messages.push({ id: String(message.uid || message.seq), from: parsed.from?.text || "",
+          subject: parsed.subject || "(no subject)", text: (parsed.text || htmlToText(String(parsed.html || ""))).slice(0, 4000) });
+      }
+      return messages.reverse();
+    } finally { lock.release(); }
+  } finally {
+    try { await client.logout(); } catch { try { await client.close(); } catch { /* already closed */ } }
+  }
+}
+
 /** Reads recent inbox headers. Does not mark messages as read. */
-export async function listImapInbox(limit = 20) {
-  const mailbox = await readMailbox();
+export async function listImapInbox(limit = 20, config?: MailboxConfig, page = 1) {
+  const mailbox = config || await readMailbox();
   if (!mailbox.password) {
     return { ok: false as const, error: "Save the mailbox password to see the inbox." };
   }
@@ -86,8 +112,9 @@ export async function listImapInbox(limit = 20) {
       const unseen = Array.isArray(unseenList) ? unseenList.length : 0;
       const messages: InboxRow[] = [];
       if (exists > 0) {
-        const start = Math.max(1, exists - Math.max(1, limit) + 1);
-        for await (const message of client.fetch(`${start}:*`, { envelope: true, flags: true, uid: true })) {
+        const end = Math.max(0, exists - (Math.max(1, page) - 1) * limit);
+        const start = Math.max(1, end - Math.max(1, limit) + 1);
+        if (end >= start) for await (const message of client.fetch(`${start}:${end}`, { envelope: true, flags: true, uid: true })) {
           const from = message.envelope?.from?.[0];
           messages.push({
             id: String(message.uid || message.seq),
@@ -99,7 +126,7 @@ export async function listImapInbox(limit = 20) {
         }
       }
       messages.reverse();
-      return { ok: true as const, username: mailbox.username, host: mailbox.host, exists, unseen, messages };
+      return { ok: true as const, username: mailbox.username, host: mailbox.host, exists, unseen, page, pageSize: limit, pages: Math.ceil(exists / limit), messages };
     } finally {
       lock.release();
     }

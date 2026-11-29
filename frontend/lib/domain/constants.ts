@@ -83,6 +83,7 @@ export const NAV = [
   { href: "/", label: "Dashboard", icon: "▦", exact: true },
   { href: "/bookings", label: "Bookings", icon: "▤" },
   { href: "/messages", label: "Messages & Inquiries", icon: "✉" },
+  { href: "/email", label: "Email", icon: "✉" },
   { href: "/rooms", label: "Room Availability", icon: "▭" },
   { href: "/calendar", label: "Calendar", icon: "▥" },
   { href: "/guests", label: "Guests", icon: "☺" },

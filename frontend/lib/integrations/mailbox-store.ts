@@ -41,6 +41,7 @@ export interface StayBlock {
 
 interface MailboxFile {
   mailbox: MailboxConfig;
+  mailboxes?: Array<MailboxConfig & { id: string }>;
   seen: string[];
   inbound: InboundMail[];
   stays: StayBlock[];
@@ -86,7 +87,8 @@ function normalize(data: MailboxFile): MailboxFile {
   if (process.env.IMAP_FOLDER) mailbox.folder = mailbox.folder || process.env.IMAP_FOLDER;
   const port = Number(process.env.IMAP_PORT);
   if (port && mailbox.port === DEFAULTS.port) mailbox.port = port;
-  return { mailbox, seen: data.seen || [], inbound: data.inbound || [], stays: data.stays || [] };
+  const mailboxes = data.mailboxes || (mailbox.password ? [{ ...mailbox, id: "primary" }] : []);
+  return { mailbox, mailboxes, seen: data.seen || [], inbound: data.inbound || [], stays: data.stays || [] };
 }
 
 async function save(data: MailboxFile) {
@@ -116,6 +118,37 @@ export async function readMailbox() {
     await save(data);
     return data.mailbox;
   });
+}
+
+export async function listMailboxes() {
+  return withFile(async (data) => (data.mailboxes || []).map(({ id, ...config }) => ({ id, ...publicMailbox(config) })));
+}
+
+export async function addMailbox(input: Pick<MailboxConfig, "host" | "port" | "username" | "password" | "folder">) {
+  return withFile(async (data) => {
+    const config: MailboxConfig & { id: string } = {
+      ...DEFAULTS, ...input, method: "imap", id: randomBytes(12).toString("hex"),
+      webhookSecret: randomBytes(18).toString("hex"), icalToken: randomBytes(18).toString("hex"),
+    };
+    data.mailboxes ||= [];
+    data.mailboxes.push(config);
+    await save(data);
+    return { id: config.id, ...publicMailbox(config) };
+  });
+}
+
+export async function removeMailbox(id: string) {
+  return withFile(async (data) => {
+    const before = data.mailboxes?.length || 0;
+    data.mailboxes = (data.mailboxes || []).filter((mailbox) => mailbox.id !== id);
+    if (data.mailboxes.length === before) return false;
+    await save(data);
+    return true;
+  });
+}
+
+export async function mailboxById(id: string) {
+  return withFile(async (data) => (data.mailboxes || []).find((mailbox) => mailbox.id === id) || null);
 }
 
 export async function writeMailbox(input: Partial<MailboxConfig> & { password?: string }) {
