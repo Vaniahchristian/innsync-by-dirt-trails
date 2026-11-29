@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,16 @@ import { flagFromKeywords, mergeKeywordFlags } from "@/lib/integrations/email-ke
 
 interface Account { id: string; username: string; host: string; port: number; folder: string; passwordSet: boolean; authType?: string }
 interface Message { id: string; from: string; subject: string; date: string; seen: boolean }
+interface MessageDetail {
+  id: string;
+  from: string;
+  to: string[];
+  cc: string[];
+  subject: string;
+  date: string;
+  seen: boolean;
+  text: string;
+}
 interface Highlight { id: string; category: string; summary: string; priority: string; draftReply?: string }
 type Feedback = { status: "info" | "warning" | "error" | "success"; title: string; description?: string };
 
@@ -112,6 +123,10 @@ export function EmailPage() {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [inboxError, setInboxError] = useState<string | null>(null);
   const [signInRequired, setSignInRequired] = useState(false);
+  const [openMessageId, setOpenMessageId] = useState<string | null>(null);
+  const [messageDetail, setMessageDetail] = useState<MessageDetail | null>(null);
+  const [loadingMessage, setLoadingMessage] = useState(false);
+  const [messageError, setMessageError] = useState<string | null>(null);
 
   function announce(next: Feedback) {
     setFeedback(next);
@@ -244,11 +259,42 @@ export function EmailPage() {
   useEffect(() => {
     const account = searchParams.get("account");
     const requestedPage = Number(searchParams.get("page"));
+    const deepLinkMessage = searchParams.get("message");
     if (account && accounts.some((item) => item.id === account)) {
       setSelected(account);
       setPage(Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1);
     }
+    if (deepLinkMessage) setOpenMessageId(deepLinkMessage);
   }, [accounts, searchParams]);
+
+  useEffect(() => {
+    if (!selected || !openMessageId) {
+      setMessageDetail(null);
+      setMessageError(null);
+      setLoadingMessage(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingMessage(true);
+    setMessageError(null);
+    setMessageDetail(null);
+    void fetch(`/api/email/message?account=${encodeURIComponent(selected)}&message=${encodeURIComponent(openMessageId)}`)
+      .then(async (response) => ({ response, data: await response.json() }))
+      .then(({ response, data }) => {
+        if (cancelled) return;
+        if (!response.ok) throw new Error(data.error || "Could not open this message.");
+        setMessageDetail(data.message as MessageDetail);
+        setLoadingMessage(false);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setMessageError(error instanceof Error ? error.message : "Could not open this message.");
+        setLoadingMessage(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, openMessageId]);
 
   useEffect(() => {
     if (!selected) {
@@ -439,7 +485,7 @@ export function EmailPage() {
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Email</h1>
           <p className="text-sm text-muted-foreground">
-            Subject and sender only. AI flags bookings and inquiries, then drafts replies for staff approval.
+            Open any message for full details. AI flags bookings and inquiries, then drafts replies for staff approval.
           </p>
         </div>
         <Button onClick={() => { setAdding(!adding); if (!adding) setFeedback(null); }}>{adding ? "Close" : "Connect email"}</Button>
@@ -579,12 +625,15 @@ export function EmailPage() {
             <div className="divide-y rounded-xl border bg-card">
               {messages.map((message) => {
                 const flag = flagsById.get(message.id);
+                const activeRow = openMessageId === message.id || searchParams.get("message") === message.id;
                 return (
-                  <div
+                  <button
                     key={message.id}
+                    type="button"
+                    onClick={() => setOpenMessageId(message.id)}
                     className={cn(
-                      "flex items-start justify-between gap-3 px-4 py-3 text-sm",
-                      searchParams.get("message") === message.id && "bg-accent",
+                      "flex w-full items-start justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-muted/50",
+                      activeRow && "bg-accent",
                     )}
                   >
                     <div className="min-w-0">
@@ -595,10 +644,11 @@ export function EmailPage() {
                       <p className="text-xs text-muted-foreground">
                         {message.from}
                         {!message.seen ? " · Unread" : ""}
+                        {" · Open"}
                       </p>
                     </div>
                     {message.date ? <span className="shrink-0 text-xs text-muted-foreground">{ago(message.date)}</span> : null}
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -628,7 +678,7 @@ export function EmailPage() {
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">
-            Booking and inquiry flags appear automatically. Edit a draft, then approve send. Message bodies stay off this screen.
+            Booking and inquiry flags appear automatically. Click a message above to read it, then edit and approve a draft reply here.
           </p>
           {scanning ? <HighlightSkeleton /> : null}
           {!scanning && highlights.length ? (
@@ -676,6 +726,47 @@ export function EmailPage() {
           ) : null}
         </CardContent>
       </Card>
+
+      <Sheet open={Boolean(openMessageId)} onOpenChange={(open) => { if (!open) setOpenMessageId(null); }}>
+        <SheetContent side="right" className="flex w-full flex-col gap-4 overflow-y-auto sm:max-w-xl">
+          <SheetHeader className="p-0 text-left">
+            <SheetTitle className="pr-8 text-left text-base leading-snug">
+              {messageDetail?.subject || messages.find((row) => row.id === openMessageId)?.subject || "Message"}
+            </SheetTitle>
+          </SheetHeader>
+          {loadingMessage ? (
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-40 w-full" />
+            </div>
+          ) : null}
+          {messageError ? (
+            <Alert variant="destructive">
+              <AlertTitle>Could not open message</AlertTitle>
+              <AlertDescription>{messageError}</AlertDescription>
+            </Alert>
+          ) : null}
+          {messageDetail ? (
+            <div className="flex flex-col gap-4">
+              <div className="space-y-1 text-sm">
+                <p><span className="text-muted-foreground">From:</span> {messageDetail.from}</p>
+                {messageDetail.to.length ? <p><span className="text-muted-foreground">To:</span> {messageDetail.to.join(", ")}</p> : null}
+                {messageDetail.cc.length ? <p><span className="text-muted-foreground">Cc:</span> {messageDetail.cc.join(", ")}</p> : null}
+                {messageDetail.date ? <p><span className="text-muted-foreground">Date:</span> {new Date(messageDetail.date).toLocaleString()}</p> : null}
+                {flagsById.get(messageDetail.id) ? (
+                  <Badge variant={flagVariant(flagsById.get(messageDetail.id)!.category)}>
+                    {flagsById.get(messageDetail.id)!.category}
+                  </Badge>
+                ) : null}
+              </div>
+              <div className="rounded-lg border bg-muted/30 p-4">
+                <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">{messageDetail.text || "No readable text in this message."}</pre>
+              </div>
+            </div>
+          ) : null}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

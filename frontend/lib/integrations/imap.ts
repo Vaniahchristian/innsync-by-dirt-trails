@@ -171,6 +171,40 @@ export async function readImapPageForTriage(config: MailboxConfig, page: number,
   }
 }
 
+/** Loads one message for staff reading: headers + plain text body. Does not change seen flags. */
+export async function readImapMessage(config: MailboxConfig, messageId: string) {
+  const mailbox = await readyMailbox(config);
+  const client = imapClient(mailbox);
+  try {
+    await client.connect();
+    const lock = await client.getMailboxLock(mailbox.folder || "INBOX");
+    try {
+      const fetched = await client.fetchOne(messageId, { envelope: true, uid: true, source: true, flags: true }, { uid: true });
+      if (!fetched || !fetched.source) return null;
+      const parsed = await simpleParser(fetched.source);
+      const envelope = fetched.envelope;
+      const from = envelope?.from?.[0];
+      const toList = (envelope?.to || []).map((item) => item.address || item.name || "").filter(Boolean);
+      const ccList = (envelope?.cc || []).map((item) => item.address || item.name || "").filter(Boolean);
+      const text = (parsed.text || htmlToText(String(parsed.html || ""))).slice(0, 50000);
+      return {
+        id: String(fetched.uid || fetched.seq || messageId),
+        from: from?.name && from?.address ? `${from.name} <${from.address}>` : from?.address || from?.name || parsed.from?.text || "Unknown sender",
+        to: toList,
+        cc: ccList,
+        subject: envelope?.subject || parsed.subject || "(no subject)",
+        date: envelope?.date ? new Date(envelope.date).toISOString() : (parsed.date ? parsed.date.toISOString() : ""),
+        seen: Boolean(fetched.flags?.has("\\Seen")),
+        text,
+      };
+    } finally {
+      lock.release();
+    }
+  } finally {
+    await closeImap(client);
+  }
+}
+
 /** Loads envelope fields needed to send an approved reply. Does not return body text. */
 export async function getImapReplyTarget(config: MailboxConfig, messageId: string) {
   const mailbox = await readyMailbox(config);
