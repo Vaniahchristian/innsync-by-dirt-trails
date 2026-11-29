@@ -3,19 +3,67 @@ import { simpleParser } from "mailparser";
 import { enqueueMail, readMailbox, type MailboxConfig } from "./mailbox-store";
 import { htmlToText, parseOtaEmail } from "./mail";
 
-/** Logs into the hotel mailbox over IMAPS (port 993) and queues unseen OTA mail. */
-export async function pollCpanelImapInbox(config?: MailboxConfig) {
-  const mailbox = config || await readMailbox();
-  if (!mailbox.password) {
-    return { ok: false as const, error: "Add the mailbox password in Settings. InnSync does not store it in the browser." };
-  }
-  const client = new ImapFlow({
+function imapClient(mailbox: Pick<MailboxConfig, "host" | "port" | "username" | "password">) {
+  return new ImapFlow({
     host: mailbox.host,
     port: mailbox.port || 993,
     secure: true,
     auth: { user: mailbox.username, pass: mailbox.password },
     logger: false,
   });
+}
+
+function imapErrorMessage(error: unknown, host: string) {
+  const detail = error && typeof error === "object" ? error as {
+    message?: string;
+    responseText?: string;
+    serverResponseCode?: string;
+    authenticationFailed?: boolean;
+    code?: string;
+  } : {};
+  const blob = [detail.message, detail.responseText, detail.serverResponseCode, detail.code].filter(Boolean).join(" ");
+  const rejected = detail.authenticationFailed || /auth|login|credential|invalid/i.test(blob);
+  if (rejected) {
+    if (/gmail\.com$/i.test(host)) {
+      return "Gmail rejected this password. Use a Google app password (16 characters), not the normal account password.";
+    }
+    return "The mail server rejected the username or password.";
+  }
+  return "Could not reach the mail server. Check the host and that port 993 is open.";
+}
+
+async function closeImap(client: ImapFlow) {
+  try {
+    await client.logout();
+  } catch {
+    try { await client.close(); } catch { /* already closed */ }
+  }
+}
+
+/** Confirms host, port, username and password before an account is saved. */
+export async function verifyImapLogin(mailbox: Pick<MailboxConfig, "host" | "port" | "username" | "password" | "folder">) {
+  if (!mailbox.password) return { ok: false as const, error: "Enter the mailbox password." };
+  const client = imapClient(mailbox);
+  try {
+    await client.connect();
+    const lock = await client.getMailboxLock(mailbox.folder || "INBOX");
+    const exists = client.mailbox && typeof client.mailbox === "object" ? client.mailbox.exists : 0;
+    lock.release();
+    await closeImap(client);
+    return { ok: true as const, exists };
+  } catch (error) {
+    await closeImap(client);
+    return { ok: false as const, error: imapErrorMessage(error, mailbox.host) };
+  }
+}
+
+/** Logs into the hotel mailbox over IMAPS (port 993) and queues unseen OTA mail. */
+export async function pollCpanelImapInbox(config?: MailboxConfig) {
+  const mailbox = config || await readMailbox();
+  if (!mailbox.password) {
+    return { ok: false as const, error: "Add the mailbox password in Settings. InnSync does not store it in the browser." };
+  }
+  const client = imapClient(mailbox);
   let queued = 0;
   let duplicates = 0;
   let skipped = 0;
@@ -46,11 +94,10 @@ export async function pollCpanelImapInbox(config?: MailboxConfig) {
     } finally {
       lock.release();
     }
-    await client.logout();
+    await closeImap(client);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Mailbox connection failed";
-    const rejected = /auth|login|credential|invalid/i.test(message);
-    return { ok: false as const, error: rejected ? "The mail server rejected the username or password." : "Could not reach the mail server. Check the host and that port 993 is open." };
+    await closeImap(client);
+    return { ok: false as const, error: imapErrorMessage(error, mailbox.host) };
   }
   return { ok: true as const, queued, duplicates, skipped };
 }
@@ -95,13 +142,7 @@ export async function listImapInbox(limit = 20, config?: MailboxConfig, page = 1
   if (!mailbox.password) {
     return { ok: false as const, error: "Save the mailbox password to see the inbox." };
   }
-  const client = new ImapFlow({
-    host: mailbox.host,
-    port: mailbox.port || 993,
-    secure: true,
-    auth: { user: mailbox.username, pass: mailbox.password },
-    logger: false,
-  });
+  const client = imapClient(mailbox);
   try {
     await client.connect();
     const lock = await client.getMailboxLock(mailbox.folder || "INBOX");
@@ -131,14 +172,8 @@ export async function listImapInbox(limit = 20, config?: MailboxConfig, page = 1
       lock.release();
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Mailbox connection failed";
-    const rejected = /auth|login|credential|invalid/i.test(message);
-    return { ok: false as const, error: rejected ? "The mail server rejected the username or password." : "Could not reach the mail server. Check the host and that port 993 is open." };
+    return { ok: false as const, error: imapErrorMessage(error, mailbox.host) };
   } finally {
-    try {
-      await client.logout();
-    } catch {
-      try { await client.close(); } catch { /* already closed */ }
-    }
+    await closeImap(client);
   }
 }

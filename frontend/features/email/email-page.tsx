@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Grid } from "@astryxdesign/core/Grid";
@@ -9,11 +10,13 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { useToast } from "@astryxdesign/core/Toast";
 import { ago } from "@/lib/domain/format";
 
 interface Account { id: string; username: string; host: string; port: number; folder: string; passwordSet: boolean }
 interface Message { id: string; from: string; subject: string; date: string; seen: boolean }
 interface Highlight { id: string; category: string; summary: string; priority: string }
+type Feedback = { status: "info" | "warning" | "error" | "success"; title: string; description?: string };
 
 function InboxSkeleton({ rows = 10 }: { rows?: number }) {
   return (
@@ -52,6 +55,7 @@ function HighlightSkeleton() {
 }
 
 export function EmailPage() {
+  const showToast = useToast();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [accountsReady, setAccountsReady] = useState(false);
   const [selected, setSelected] = useState("");
@@ -71,7 +75,18 @@ export function EmailPage() {
   const [folder, setFolder] = useState("INBOX");
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [inboxError, setInboxError] = useState<string | null>(null);
+
+  function announce(next: Feedback) {
+    setFeedback(next);
+    showToast({
+      body: next.description ? `${next.title} ${next.description}` : next.title,
+      type: next.status === "error" ? "error" : "info",
+      uniqueID: next.title,
+      isAutoHide: next.status !== "error",
+    });
+  }
 
   const refreshAccounts = useCallback(async () => {
     const response = await fetch("/api/email/accounts");
@@ -82,18 +97,33 @@ export function EmailPage() {
     setAccountsReady(true);
   }, []);
 
-  useEffect(() => { void refreshAccounts().catch(() => { setAccountsReady(true); setNotice("Could not load email accounts."); }); }, [refreshAccounts]);
+  useEffect(() => {
+    void refreshAccounts().catch(() => {
+      setAccountsReady(true);
+      setFeedback({ status: "error", title: "Accounts unavailable", description: "Could not load the connected email list." });
+      showToast({ body: "Could not load the connected email list.", type: "error", uniqueID: "accounts-unavailable" });
+    });
+  }, [refreshAccounts, showToast]);
+
   useEffect(() => {
     if (!selected) {
       setMessages([]);
       setLoadedPage(1);
+      setPages(0);
+      setTotal(0);
+      setUnseen(0);
       setLoadingInbox(false);
+      setInboxError(null);
       return;
     }
     let cancelled = false;
     setLoadingInbox(true);
-    setNotice("");
+    setInboxError(null);
     setHighlights([]);
+    setMessages([]);
+    setPages(0);
+    setTotal(0);
+    setUnseen(0);
     void fetch(`/api/email/inbox?id=${encodeURIComponent(selected)}&page=${page}`)
       .then(async (response) => ({ response, data: await response.json() }))
       .then(({ response, data }) => {
@@ -108,58 +138,143 @@ export function EmailPage() {
       })
       .catch((error) => {
         if (cancelled) return;
+        const message = error instanceof Error ? error.message : "Could not read this inbox.";
         setMessages([]);
-        setNotice(error.message);
+        setPages(0);
+        setTotal(0);
+        setUnseen(0);
+        setLoadedPage(page);
+        setInboxError(message);
         setLoadingInbox(false);
+        showToast({ body: message, type: "error", uniqueID: "inbox-error" });
       });
     return () => { cancelled = true; };
-  }, [selected, page]);
+  }, [selected, page, showToast]);
 
   async function analyze() {
     setAnalyzing(true);
-    setNotice("");
     setHighlights([]);
+    announce({ status: "info", title: "Analyzing this page", description: "Reviewing the visible messages." });
     try {
       const response = await fetch("/api/email/triage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: selected, page: loadedPage }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "AI analysis failed.");
-      if (data.status === "complete") { setHighlights(data.highlights || []); return; }
+      if (data.status === "complete") {
+        setHighlights(data.highlights || []);
+        announce({
+          status: "success",
+          title: data.highlights?.length ? "Analysis ready" : "No action items",
+          description: data.highlights?.length ? `${data.highlights.length} highlights found on this page.` : "Nothing urgent stood out on this page.",
+        });
+        return;
+      }
       if (!data.id) throw new Error("Analysis did not start.");
       for (let attempt = 0; attempt < 45; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
         const check = await fetch(`/api/email/triage?id=${encodeURIComponent(data.id)}`, { cache: "no-store" });
         const job = await check.json();
         if (!check.ok || job.status === "failed") throw new Error(job.error || "AI analysis failed.");
-        if (job.status === "complete") { setHighlights(job.highlights || []); return; }
+        if (job.status === "complete") {
+          setHighlights(job.highlights || []);
+          announce({
+            status: "success",
+            title: job.highlights?.length ? "Analysis ready" : "No action items",
+            description: job.highlights?.length ? `${job.highlights.length} highlights found on this page.` : "Nothing urgent stood out on this page.",
+          });
+          return;
+        }
       }
       throw new Error("Analysis is taking longer than expected. Try again shortly.");
-    } catch (error) { setNotice(error instanceof Error ? error.message : "AI analysis failed."); }
-    finally { setAnalyzing(false); }
+    } catch (error) {
+      announce({ status: "error", title: "Analysis failed", description: error instanceof Error ? error.message : "AI analysis failed." });
+    } finally {
+      setAnalyzing(false);
+    }
   }
 
   async function connect() {
+    const nextHost = host.trim();
+    const nextUser = username.trim();
+    const nextFolder = folder.trim() || "INBOX";
+    const nextPort = Number(port) || 993;
+    if (!nextUser || !nextHost || !password) {
+      announce({
+        status: "error",
+        title: "Missing details",
+        description: "Enter the email address, incoming mail server, and password.",
+      });
+      return;
+    }
     setBusy(true);
-    const response = await fetch("/api/email/accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ host, port: Number(port), username, password, folder }) });
-    const data = await response.json().catch(() => ({}));
-    setBusy(false);
-    if (!response.ok) { setNotice(data.error || "Could not connect this account."); return; }
-    setPassword(""); setAdding(false); setPage(1); setSelected(data.account.id);
-    setNotice(`${data.account.username} connected.`);
-    await refreshAccounts();
-  }
-
-  async function disconnect() {
-    if (!selected) return;
-    setBusy(true);
-    const response = await fetch(`/api/email/accounts?id=${encodeURIComponent(selected)}`, { method: "DELETE" });
-    setBusy(false);
-    if (!response.ok) { setNotice("Could not remove this account."); return; }
-    setMessages([]); setPage(1); setLoadedPage(1); setSelected(""); setNotice("Email account removed.");
-    await refreshAccounts();
+    setFeedback({
+      status: "info",
+      title: "Checking the mail server",
+      description: `Signing in to ${nextUser} on ${nextHost}. This can take a few seconds.`,
+    });
+    showToast({ body: `Checking ${nextUser}…`, type: "info", uniqueID: "connect-progress" });
+    try {
+      const response = await fetch("/api/email/accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ host: nextHost, port: nextPort, username: nextUser, password, folder: nextFolder }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        announce({
+          status: "error",
+          title: "Could not connect",
+          description: typeof data.error === "string" ? data.error : "The mail server rejected this connection.",
+        });
+        return;
+      }
+      setPassword("");
+      setAdding(false);
+      setPage(1);
+      setSelected(data.account.id);
+      announce({
+        status: "success",
+        title: "Inbox connected",
+        description: `${data.account.username} is ready. Loading messages now.`,
+      });
+      await refreshAccounts();
+    } catch {
+      announce({
+        status: "error",
+        title: "Could not connect",
+        description: "The request failed before the mail server answered. Try again.",
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   const active = accounts.find((account) => account.id === selected);
   const waiting = loadingInbox || (Boolean(selected) && page !== loadedPage);
+
+  async function disconnect() {
+    if (!selected) return;
+    const label = active?.username || "this account";
+    setBusy(true);
+    setFeedback({ status: "info", title: "Removing account", description: `Disconnecting ${label}.` });
+    try {
+      const response = await fetch(`/api/email/accounts?id=${encodeURIComponent(selected)}`, { method: "DELETE" });
+      if (!response.ok) {
+        announce({ status: "error", title: "Could not remove account", description: "Try again in a moment." });
+        return;
+      }
+      setMessages([]);
+      setPage(1);
+      setLoadedPage(1);
+      setSelected("");
+      setInboxError(null);
+      announce({ status: "success", title: "Account removed", description: `${label} was disconnected.` });
+      await refreshAccounts();
+    } catch {
+      announce({ status: "error", title: "Could not remove account", description: "The request failed. Try again." });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <VStack gap={4}>
@@ -168,8 +283,18 @@ export function EmailPage() {
           <Heading level={1}>Email</Heading>
           <Text color="secondary">Connected inboxes and the conversations that need attention.</Text>
         </VStack>
-        <Button label={adding ? "Close" : "Connect email"} variant="primary" onClick={() => setAdding(!adding)} />
+        <Button label={adding ? "Close" : "Connect email"} variant="primary" onClick={() => { setAdding(!adding); if (!adding) setFeedback(null); }} />
       </HStack>
+
+      {feedback ? (
+        <Banner
+          status={feedback.status}
+          title={feedback.title}
+          description={feedback.description}
+          isDismissable
+          onDismiss={() => setFeedback(null)}
+        />
+      ) : null}
 
       {adding ? (
         <Card>
@@ -183,12 +308,11 @@ export function EmailPage() {
               <TextInput label="Folder" value={folder} onChange={setFolder} />
               <TextInput label="Password or app password" value={password} onChange={setPassword} type="password" />
             </Grid>
-            <Button label="Add inbox" variant="primary" isLoading={busy} onClick={() => void connect()} />
+            {busy ? <Text type="supporting">Checking the mail server. Keep this page open.</Text> : null}
+            <Button label={busy ? "Connecting…" : "Add inbox"} variant="primary" isLoading={busy} onClick={() => void connect()} />
           </VStack>
         </Card>
       ) : null}
-
-      {notice ? <Text type="supporting">{notice}</Text> : null}
 
       <Grid columns={{ minWidth: 280, max: 2, repeat: "fit" }} gap={4}>
         <VStack gap={2}>
@@ -213,7 +337,16 @@ export function EmailPage() {
 
         <VStack gap={2}>
           <Heading level={2}>{active ? `${active.username} · Inbox` : "Inbox"}</Heading>
-          {active && !waiting ? <Text color="secondary">{unseen} unread · {total} messages · 10 per page</Text> : null}
+          {inboxError ? (
+            <Banner
+              status="error"
+              title="Inbox unavailable"
+              description={inboxError}
+              isDismissable
+              onDismiss={() => setInboxError(null)}
+            />
+          ) : null}
+          {active && !waiting && !inboxError ? <Text color="secondary">{unseen} unread · {total} messages · 10 per page</Text> : null}
           {active && waiting ? (
             <HStack gap={2} vAlign="center">
               <Skeleton width={72} height={12} index={0} />
@@ -221,7 +354,7 @@ export function EmailPage() {
             </HStack>
           ) : null}
           {waiting ? <InboxSkeleton /> : null}
-          {!waiting && messages.length ? (
+          {!waiting && !inboxError && messages.length ? (
             <List>
               {messages.map((message) => (
                 <ListItem
@@ -233,10 +366,10 @@ export function EmailPage() {
               ))}
             </List>
           ) : null}
-          {!waiting && !messages.length ? (
+          {!waiting && !inboxError && !messages.length ? (
             <Text color="secondary">{active ? "No messages to show." : "Select an account to see its inbox."}</Text>
           ) : null}
-          {active && pages > 1 ? (
+          {active && pages > 1 && !inboxError ? (
             <HStack gap={2} vAlign="center">
               <Button label="Previous" variant="secondary" isDisabled={waiting || loadedPage <= 1} onClick={() => setPage(loadedPage - 1)} />
               <Text type="supporting">Page {loadedPage} of {pages}</Text>
@@ -255,7 +388,7 @@ export function EmailPage() {
               label="Analyze this page"
               variant="primary"
               isLoading={analyzing}
-              isDisabled={waiting}
+              isDisabled={waiting || Boolean(inboxError)}
               onClick={() => void analyze()}
             />
           ) : null}
