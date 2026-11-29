@@ -54,11 +54,13 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-[100dvh] bg-background">
       <div className="mx-auto flex min-h-[100dvh] max-w-[1400px]">
-        <aside className="sticky top-0 hidden h-[100dvh] w-64 shrink-0 border-r border-border bg-muted/50 p-4 lg:block">
-          <Link href="/" className="mb-8 block px-3 text-lg font-semibold tracking-tight">
+        <aside className="sticky top-0 hidden h-[100dvh] w-64 shrink-0 flex-col border-r border-border bg-muted/50 p-4 lg:flex">
+          <Link href="/" className="mb-6 shrink-0 px-3 text-lg font-semibold tracking-tight">
             InnSync
           </Link>
-          <NavLinks pathname={pathname} />
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+            <NavLinks pathname={pathname} />
+          </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -69,11 +71,13 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
                   <Menu />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="w-[18rem] bg-background p-4">
-                <SheetHeader className="mb-4 p-0">
+              <SheetContent side="left" className="flex w-[18rem] flex-col bg-background p-4">
+                <SheetHeader className="mb-4 shrink-0 p-0">
                   <SheetTitle>InnSync</SheetTitle>
                 </SheetHeader>
-                <NavLinks pathname={pathname} />
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                  <NavLinks pathname={pathname} />
+                </div>
               </SheetContent>
             </Sheet>
             <div className="text-sm font-semibold tracking-tight">InnSync</div>
