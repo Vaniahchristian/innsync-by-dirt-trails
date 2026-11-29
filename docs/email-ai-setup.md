@@ -9,3 +9,7 @@ The Email page sends up to 10 messages to the `email-triage` Supabase Edge Funct
 3. Keep both Gemini values out of source control and browser-prefixed environment variables.
 
 The Edge Function rejects requests until its secret is set. Analysis starts only when a staff member selects **Analyze this page**; automatic background inbox monitoring is not yet enabled.
+
+## Mailbox storage
+
+Connected IMAP accounts live in Supabase (`mail_accounts`). Passwords are encrypted with `MAILBOX_SECRET` before insert, so the database never holds the plain password. Set the same `MAILBOX_SECRET` in `frontend/.env.local` and in Vercel. Do not keep mailbox passwords in `.data/mailbox.json`.

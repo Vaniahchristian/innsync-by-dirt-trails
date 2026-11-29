@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
-import { mkdir, readFile, writeFile } from "fs/promises";
-import path from "path";
+import { supabaseConfig } from "@/lib/config";
+import { decryptMailboxPassword, encryptMailboxPassword, mailboxCryptoReady } from "./mailbox-crypto";
 import { dedupeKey } from "./gateway";
 import type { ParsedOtaMail } from "./mail";
 
@@ -39,15 +39,18 @@ export interface StayBlock {
   status: string;
 }
 
-interface MailboxFile {
-  mailbox: MailboxConfig;
-  mailboxes?: Array<MailboxConfig & { id: string }>;
-  seen: string[];
-  inbound: InboundMail[];
-  stays: StayBlock[];
+interface MailAccountRow {
+  id: string;
+  method: MailMethod;
+  host: string;
+  port: number;
+  username: string;
+  password_cipher: string;
+  folder: string;
+  webhook_secret: string;
+  ical_token: string;
+  is_primary: boolean;
 }
-
-const FILE = path.join(process.cwd(), ".data", "mailbox.json");
 
 const DEFAULTS: MailboxConfig = {
   method: "imap",
@@ -60,44 +63,58 @@ const DEFAULTS: MailboxConfig = {
   icalToken: "",
 };
 
-let chain: Promise<unknown> = Promise.resolve();
-
-function withFile<T>(task: (data: MailboxFile) => Promise<T> | T) {
-  const run = chain.then(async () => task(await awaitRead()));
-  chain = run.then(() => undefined, () => undefined);
-  return run;
-}
-
-async function awaitRead() {
-  try {
-    const raw = await readFile(FILE, "utf8");
-    return normalize(JSON.parse(raw) as MailboxFile);
-  } catch {
-    return normalize({ mailbox: { ...DEFAULTS }, seen: [], inbound: [], stays: [] });
-  }
-}
-
-function normalize(data: MailboxFile): MailboxFile {
-  const mailbox = { ...DEFAULTS, ...data.mailbox };
-  if (!mailbox.webhookSecret) mailbox.webhookSecret = randomBytes(18).toString("hex");
-  if (!mailbox.icalToken) mailbox.icalToken = randomBytes(18).toString("hex");
-  if (!mailbox.password && process.env.IMAP_PASSWORD) mailbox.password = process.env.IMAP_PASSWORD;
-  if (process.env.IMAP_HOST && mailbox.host === DEFAULTS.host) mailbox.host = process.env.IMAP_HOST;
-  if (process.env.IMAP_USER && mailbox.username === DEFAULTS.username) mailbox.username = process.env.IMAP_USER;
-  if (process.env.IMAP_FOLDER) mailbox.folder = mailbox.folder || process.env.IMAP_FOLDER;
-  const port = Number(process.env.IMAP_PORT);
-  if (port && mailbox.port === DEFAULTS.port) mailbox.port = port;
-  const mailboxes = data.mailboxes || (mailbox.password ? [{ ...mailbox, id: "primary" }] : []);
-  return { mailbox, mailboxes, seen: data.seen || [], inbound: data.inbound || [], stays: data.stays || [] };
-}
-
-async function save(data: MailboxFile) {
-  await mkdir(path.dirname(FILE), { recursive: true });
-  const stored: MailboxFile = {
-    ...data,
-    mailbox: { ...data.mailbox, password: data.mailbox.password },
+function headers(prefer?: string) {
+  if (!supabaseConfig.url || !supabaseConfig.key) throw new Error("Supabase is not configured.");
+  return {
+    apikey: supabaseConfig.key,
+    Authorization: "Bearer " + supabaseConfig.key,
+    "Content-Type": "application/json",
+    ...(prefer ? { Prefer: prefer } : {}),
   };
-  await writeFile(FILE, JSON.stringify(stored, null, 2), "utf8");
+}
+
+async function rest<T>(path: string, init?: RequestInit & { prefer?: string }) {
+  const response = await fetch(`${supabaseConfig.url}/rest/v1/${path}`, {
+    ...init,
+    headers: { ...headers(init?.prefer), ...(init?.headers || {}) },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(text || `Supabase mail store failed (${response.status})`);
+  }
+  if (response.status === 204) return undefined as T;
+  const text = await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+function fromRow(row: MailAccountRow): MailboxConfig & { id: string } {
+  return {
+    id: row.id,
+    method: row.method,
+    host: row.host,
+    port: row.port,
+    username: row.username,
+    password: row.password_cipher ? decryptMailboxPassword(row.password_cipher) : "",
+    folder: row.folder,
+    webhookSecret: row.webhook_secret,
+    icalToken: row.ical_token,
+  };
+}
+
+function toRow(config: MailboxConfig & { id: string; isPrimary?: boolean }): MailAccountRow {
+  return {
+    id: config.id,
+    method: config.method,
+    host: config.host,
+    port: config.port,
+    username: config.username,
+    password_cipher: config.password ? encryptMailboxPassword(config.password) : "",
+    folder: config.folder,
+    webhook_secret: config.webhookSecret,
+    ical_token: config.icalToken,
+    is_primary: Boolean(config.isPrimary),
+  };
 }
 
 export function publicMailbox(config: MailboxConfig) {
@@ -113,108 +130,180 @@ export function publicMailbox(config: MailboxConfig) {
   };
 }
 
-export async function readMailbox() {
-  return withFile(async (data) => {
-    await save(data);
-    return data.mailbox;
-  });
-}
-
 export async function listMailboxes() {
-  return withFile(async (data) => (data.mailboxes || []).map(({ id, ...config }) => ({ id, ...publicMailbox(config) })));
-}
-
-export async function addMailbox(input: Pick<MailboxConfig, "host" | "port" | "username" | "password" | "folder">) {
-  return withFile(async (data) => {
-    const config: MailboxConfig & { id: string } = {
-      ...DEFAULTS, ...input, method: "imap", id: randomBytes(12).toString("hex"),
-      webhookSecret: randomBytes(18).toString("hex"), icalToken: randomBytes(18).toString("hex"),
-    };
-    data.mailboxes ||= [];
-    data.mailboxes.push(config);
-    await save(data);
+  const rows = await rest<MailAccountRow[]>("mail_accounts?select=*&order=created_at.asc");
+  return rows.map((row) => {
+    const config = fromRow(row);
     return { id: config.id, ...publicMailbox(config) };
   });
 }
 
+export async function addMailbox(input: Pick<MailboxConfig, "host" | "port" | "username" | "password" | "folder">) {
+  if (!mailboxCryptoReady()) throw new Error("Set MAILBOX_SECRET before saving mailbox passwords.");
+  if (!input.password) throw new Error("Enter the mailbox password.");
+  const existing = await rest<MailAccountRow[]>("mail_accounts?select=id&limit=1");
+  const config: MailboxConfig & { id: string } = {
+    ...DEFAULTS,
+    ...input,
+    method: "imap",
+    id: randomBytes(12).toString("hex"),
+    webhookSecret: randomBytes(18).toString("hex"),
+    icalToken: randomBytes(18).toString("hex"),
+  };
+  const row = toRow({ ...config, isPrimary: existing.length === 0 });
+  await rest("mail_accounts", { method: "POST", prefer: "return=minimal", body: JSON.stringify(row) });
+  return { id: config.id, ...publicMailbox(config) };
+}
+
 export async function removeMailbox(id: string) {
-  return withFile(async (data) => {
-    const before = data.mailboxes?.length || 0;
-    data.mailboxes = (data.mailboxes || []).filter((mailbox) => mailbox.id !== id);
-    if (data.mailboxes.length === before) return false;
-    await save(data);
-    return true;
-  });
+  const before = await rest<MailAccountRow[]>(`mail_accounts?id=eq.${encodeURIComponent(id)}&select=id`);
+  if (!before.length) return false;
+  await rest(`mail_accounts?id=eq.${encodeURIComponent(id)}`, { method: "DELETE", prefer: "return=minimal" });
+  const remaining = await rest<MailAccountRow[]>("mail_accounts?select=*&order=created_at.asc&limit=1");
+  if (remaining[0] && !remaining[0].is_primary) {
+    await rest(`mail_accounts?id=eq.${encodeURIComponent(remaining[0].id)}`, {
+      method: "PATCH",
+      prefer: "return=minimal",
+      body: JSON.stringify({ is_primary: true }),
+    });
+  }
+  return true;
 }
 
 export async function mailboxById(id: string) {
-  return withFile(async (data) => (data.mailboxes || []).find((mailbox) => mailbox.id === id) || null);
+  const rows = await rest<MailAccountRow[]>(`mail_accounts?id=eq.${encodeURIComponent(id)}&select=*&limit=1`);
+  return rows[0] ? fromRow(rows[0]) : null;
+}
+
+export async function readMailbox() {
+  const rows = await rest<MailAccountRow[]>("mail_accounts?select=*&order=is_primary.desc,created_at.asc&limit=1");
+  if (rows[0]) return fromRow(rows[0]);
+  if (process.env.IMAP_PASSWORD) {
+    return {
+      ...DEFAULTS,
+      host: process.env.IMAP_HOST || DEFAULTS.host,
+      port: Number(process.env.IMAP_PORT) || DEFAULTS.port,
+      username: process.env.IMAP_USER || DEFAULTS.username,
+      folder: process.env.IMAP_FOLDER || DEFAULTS.folder,
+      password: process.env.IMAP_PASSWORD,
+      webhookSecret: randomBytes(18).toString("hex"),
+      icalToken: randomBytes(18).toString("hex"),
+    };
+  }
+  return { ...DEFAULTS };
 }
 
 export async function writeMailbox(input: Partial<MailboxConfig> & { password?: string }) {
-  return withFile(async (data) => {
-    const patch = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) as Partial<MailboxConfig>;
-    const next = { ...data.mailbox, ...patch, port: Number(patch.port) || data.mailbox.port };
-    if (!patch.password) next.password = data.mailbox.password;
-    data.mailbox = next;
-    await save(data);
-    return data.mailbox;
-  });
+  if (!mailboxCryptoReady() && input.password) throw new Error("Set MAILBOX_SECRET before saving mailbox passwords.");
+  const current = await readMailbox();
+  const next: MailboxConfig = {
+    ...current,
+    ...Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)),
+    port: Number(input.port) || current.port,
+    password: input.password || current.password,
+  };
+  if (!next.webhookSecret) next.webhookSecret = randomBytes(18).toString("hex");
+  if (!next.icalToken) next.icalToken = randomBytes(18).toString("hex");
+
+  const existing = await rest<MailAccountRow[]>("mail_accounts?is_primary=eq.true&select=*&limit=1");
+  const id = existing[0]?.id || randomBytes(12).toString("hex");
+  const row = toRow({ ...next, id, isPrimary: true });
+  if (!input.password && existing[0]?.password_cipher) row.password_cipher = existing[0].password_cipher;
+  if (existing[0]) {
+    await rest(`mail_accounts?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", prefer: "return=minimal", body: JSON.stringify(row) });
+  } else {
+    await rest("mail_accounts", { method: "POST", prefer: "return=minimal", body: JSON.stringify(row) });
+  }
+  return { ...next, password: row.password_cipher ? decryptMailboxPassword(row.password_cipher) : "" };
 }
 
 export async function enqueueMail(source: "imap" | "resend", mail: ParsedOtaMail) {
-  return withFile(async (data) => {
-    const key = dedupeKey({
-      source,
-      platform: mail.platform,
-      externalRef: mail.externalRef,
-      eventId: mail.eventId,
-      kind: mail.kind,
-    });
-    if (data.seen.includes(key)) return { status: "duplicate" as const };
-    data.seen.push(key);
-    data.inbound.unshift({
+  const key = dedupeKey({
+    source,
+    platform: mail.platform,
+    externalRef: mail.externalRef,
+    eventId: mail.eventId,
+    kind: mail.kind,
+  });
+  const seen = await rest<Array<{ dedupe_key: string }>>(`mail_seen?dedupe_key=eq.${encodeURIComponent(key)}&select=dedupe_key&limit=1`);
+  if (seen.length) return { status: "duplicate" as const };
+  await rest("mail_seen", { method: "POST", prefer: "return=minimal", body: JSON.stringify({ dedupe_key: key }) });
+  await rest("mail_inbound", {
+    method: "POST",
+    prefer: "return=minimal",
+    body: JSON.stringify({
       id: mail.eventId.slice(0, 80),
       source,
       platform: mail.platform,
-      externalRef: mail.externalRef,
+      external_ref: mail.externalRef,
       guest: mail.guest,
       room: mail.room,
-      checkIn: mail.checkIn,
-      checkOut: mail.checkOut,
+      check_in: mail.checkIn,
+      check_out: mail.checkOut,
       kind: mail.kind,
       status: "pending",
-    });
-    data.inbound = data.inbound.slice(0, 100);
-    await save(data);
-    return { status: "queued" as const };
+    }),
   });
+  return { status: "queued" as const };
 }
 
 export async function pendingMail() {
-  return withFile(async (data) => data.inbound.filter((item) => item.status === "pending"));
+  const rows = await rest<Array<{
+    id: string; source: "imap" | "resend"; platform: string; external_ref: string; guest: string;
+    room: string; check_in: string; check_out: string; kind: ParsedOtaMail["kind"]; status: "pending" | "applied";
+  }>>("mail_inbound?status=eq.pending&select=*&order=created_at.desc");
+  return rows.map((row) => ({
+    id: row.id,
+    source: row.source,
+    platform: row.platform,
+    externalRef: row.external_ref,
+    guest: row.guest,
+    room: row.room,
+    checkIn: row.check_in,
+    checkOut: row.check_out,
+    kind: row.kind,
+    status: row.status,
+  })) satisfies InboundMail[];
 }
 
 export async function ackMail(ids: string[]) {
-  return withFile(async (data) => {
-    const wanted = new Set(ids);
-    data.inbound = data.inbound.map((item) => wanted.has(item.id) ? { ...item, status: "applied" } : item);
-    await save(data);
+  if (!ids.length) return;
+  await rest(`mail_inbound?id=in.(${ids.map(encodeURIComponent).join(",")})`, {
+    method: "PATCH",
+    prefer: "return=minimal",
+    body: JSON.stringify({ status: "applied" }),
   });
 }
 
 export async function writeStays(stays: StayBlock[]) {
-  return withFile(async (data) => {
-    data.stays = stays;
-    await save(data);
+  await rest("mail_stays?id=not.is.null", { method: "DELETE", prefer: "return=minimal" });
+  if (!stays.length) return;
+  await rest("mail_stays", {
+    method: "POST",
+    prefer: "return=minimal",
+    body: JSON.stringify(stays.map((stay) => ({
+      id: stay.id,
+      guest: stay.guest,
+      room: stay.room,
+      check_in: stay.checkIn,
+      check_out: stay.checkOut,
+      status: stay.status,
+    }))),
   });
 }
 
 export async function readStays(token: string) {
-  return withFile(async (data) => {
-    if (token !== data.mailbox.icalToken) return null;
-    return data.stays;
-  });
+  const accounts = await rest<MailAccountRow[]>(`mail_accounts?ical_token=eq.${encodeURIComponent(token)}&select=id&limit=1`);
+  if (!accounts.length) return null;
+  const rows = await rest<Array<{ id: string; guest: string; room: string; check_in: string; check_out: string; status: string }>>("mail_stays?select=*");
+  return rows.map((row) => ({
+    id: row.id,
+    guest: row.guest,
+    room: row.room,
+    checkIn: row.check_in,
+    checkOut: row.check_out,
+    status: row.status,
+  })) satisfies StayBlock[];
 }
 
 export function staysToIcs(stays: StayBlock[]) {

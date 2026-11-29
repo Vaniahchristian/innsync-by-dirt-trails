@@ -18,8 +18,12 @@ export async function POST(request: Request) {
   if (accounts.some((account) => account.username.toLowerCase() === username.toLowerCase())) {
     return NextResponse.json({ error: "This email is already connected." }, { status: 409 });
   }
-  const account = await addMailbox({ host, port, username, password, folder: String(body?.folder || "INBOX").trim() || "INBOX" });
-  return NextResponse.json({ account }, { status: 201 });
+  try {
+    const account = await addMailbox({ host, port, username, password, folder: String(body?.folder || "INBOX").trim() || "INBOX" });
+    return NextResponse.json({ account }, { status: 201 });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not save this mailbox." }, { status: 502 });
+  }
 }
 
 export async function DELETE(request: Request) {
