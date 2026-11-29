@@ -5,13 +5,18 @@ import { dedupeKey } from "./gateway";
 import type { ParsedOtaMail } from "./mail";
 
 export type MailMethod = "imap" | "forwarder" | "workspace";
+export type MailAuthType = "password" | "google_oauth";
 
 export interface MailboxConfig {
   method: MailMethod;
+  authType: MailAuthType;
   host: string;
   port: number;
   username: string;
+  /** IMAP password, or Google refresh token when authType is google_oauth. */
   password: string;
+  /** Short-lived Google access token for XOAUTH2 IMAP. Never stored. */
+  accessToken?: string;
   folder: string;
   webhookSecret: string;
   icalToken: string;
@@ -42,6 +47,7 @@ export interface StayBlock {
 interface MailAccountRow {
   id: string;
   method: MailMethod;
+  auth_type: MailAuthType;
   host: string;
   port: number;
   username: string;
@@ -54,6 +60,7 @@ interface MailAccountRow {
 
 const DEFAULTS: MailboxConfig = {
   method: "imap",
+  authType: "password",
   host: "mail.khotels.ug",
   port: 993,
   username: "reservations@khotels.ug",
@@ -92,6 +99,7 @@ function fromRow(row: MailAccountRow): MailboxConfig & { id: string } {
   return {
     id: row.id,
     method: row.method,
+    authType: row.auth_type || "password",
     host: row.host,
     port: row.port,
     username: row.username,
@@ -106,6 +114,7 @@ function toRow(config: MailboxConfig & { id: string; isPrimary?: boolean }): Mai
   return {
     id: config.id,
     method: config.method,
+    auth_type: config.authType || "password",
     host: config.host,
     port: config.port,
     username: config.username,
@@ -120,6 +129,7 @@ function toRow(config: MailboxConfig & { id: string; isPrimary?: boolean }): Mai
 export function publicMailbox(config: MailboxConfig) {
   return {
     method: config.method,
+    authType: config.authType || "password",
     host: config.host,
     port: config.port,
     username: config.username,
@@ -138,7 +148,7 @@ export async function listMailboxes() {
   });
 }
 
-export async function addMailbox(input: Pick<MailboxConfig, "host" | "port" | "username" | "password" | "folder">) {
+export async function addMailbox(input: Pick<MailboxConfig, "host" | "port" | "username" | "password" | "folder"> & { authType?: MailAuthType }) {
   if (!mailboxCryptoReady()) throw new Error("Set MAILBOX_SECRET before saving mailbox passwords.");
   if (!input.password) throw new Error("Enter the mailbox password.");
   const existing = await rest<MailAccountRow[]>("mail_accounts?select=id&limit=1");
@@ -146,6 +156,7 @@ export async function addMailbox(input: Pick<MailboxConfig, "host" | "port" | "u
     ...DEFAULTS,
     ...input,
     method: "imap",
+    authType: input.authType || "password",
     id: randomBytes(12).toString("hex"),
     webhookSecret: randomBytes(18).toString("hex"),
     icalToken: randomBytes(18).toString("hex"),
@@ -153,6 +164,38 @@ export async function addMailbox(input: Pick<MailboxConfig, "host" | "port" | "u
   const row = toRow({ ...config, isPrimary: existing.length === 0 });
   await rest("mail_accounts", { method: "POST", prefer: "return=minimal", body: JSON.stringify(row) });
   return { id: config.id, ...publicMailbox(config) };
+}
+
+/** Saves or replaces a Gmail mailbox connected through Sign in with Google. */
+export async function upsertGoogleMailbox(input: { username: string; refreshToken: string }) {
+  if (!mailboxCryptoReady()) throw new Error("Set MAILBOX_SECRET before saving mailbox credentials.");
+  const username = input.username.trim().toLowerCase();
+  const existing = await rest<MailAccountRow[]>(`mail_accounts?username=eq.${encodeURIComponent(username)}&select=*&limit=1`);
+  if (existing[0]) {
+    const current = fromRow(existing[0]);
+    const next: MailboxConfig & { id: string } = {
+      ...current,
+      authType: "google_oauth",
+      host: "imap.gmail.com",
+      port: 993,
+      folder: "INBOX",
+      password: input.refreshToken,
+    };
+    await rest(`mail_accounts?id=eq.${encodeURIComponent(existing[0].id)}`, {
+      method: "PATCH",
+      prefer: "return=minimal",
+      body: JSON.stringify(toRow({ ...next, isPrimary: existing[0].is_primary })),
+    });
+    return { id: existing[0].id, ...publicMailbox(next) };
+  }
+  return addMailbox({
+    authType: "google_oauth",
+    host: "imap.gmail.com",
+    port: 993,
+    username,
+    password: input.refreshToken,
+    folder: "INBOX",
+  });
 }
 
 export async function removeMailbox(id: string) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
@@ -13,7 +14,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useToast } from "@astryxdesign/core/Toast";
 import { ago } from "@/lib/domain/format";
 
-interface Account { id: string; username: string; host: string; port: number; folder: string; passwordSet: boolean }
+interface Account { id: string; username: string; host: string; port: number; folder: string; passwordSet: boolean; authType?: string }
 interface Message { id: string; from: string; subject: string; date: string; seen: boolean }
 interface Highlight { id: string; category: string; summary: string; priority: string }
 type Feedback = { status: "info" | "warning" | "error" | "success"; title: string; description?: string };
@@ -56,8 +57,11 @@ function HighlightSkeleton() {
 
 export function EmailPage() {
   const showToast = useToast();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [accountsReady, setAccountsReady] = useState(false);
+  const [googleReady, setGoogleReady] = useState(false);
   const [selected, setSelected] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [unseen, setUnseen] = useState(0);
@@ -103,7 +107,31 @@ export function EmailPage() {
       setFeedback({ status: "error", title: "Accounts unavailable", description: "Could not load the connected email list." });
       showToast({ body: "Could not load the connected email list.", type: "error", uniqueID: "accounts-unavailable" });
     });
+    void fetch("/api/email/google/status")
+      .then((response) => response.json())
+      .then((data) => setGoogleReady(Boolean(data.configured)))
+      .catch(() => setGoogleReady(false));
   }, [refreshAccounts, showToast]);
+
+  useEffect(() => {
+    const status = searchParams.get("google");
+    if (!status) return;
+    const message = searchParams.get("message") || "";
+    const id = searchParams.get("id") || "";
+    if (status === "connected") {
+      announce({ status: "success", title: "Gmail connected", description: "Sign in with Google finished. Loading the inbox." });
+      setAdding(false);
+      if (id) {
+        setPage(1);
+        setSelected(id);
+      }
+      void refreshAccounts();
+    } else if (status === "error") {
+      setAdding(true);
+      announce({ status: "error", title: "Google sign-in failed", description: message || "Try Connect with Google again." });
+    }
+    router.replace("/email");
+  }, [searchParams, refreshAccounts, router]);
 
   useEffect(() => {
     if (!selected) {
@@ -299,8 +327,22 @@ export function EmailPage() {
       {adding ? (
         <Card>
           <VStack gap={3}>
-            <Heading level={2}>Connect an IMAP inbox</Heading>
-            <Text color="secondary">Use an app password if your email provider requires one. Messages stay on your mail server.</Text>
+            <Heading level={2}>Connect an inbox</Heading>
+            <Text color="secondary">Gmail and Google Workspace can use Sign in with Google. IONOS, cPanel, Microsoft 365 and other IMAP hosts still use server, username and password.</Text>
+            {googleReady ? (
+              <VStack gap={2}>
+                <Button label="Connect with Google" variant="primary" href="/api/email/google/start" />
+                <Text type="supporting">Recommended for Gmail. No app password needed.</Text>
+              </VStack>
+            ) : (
+              <Banner
+                status="info"
+                title="Google sign-in is not configured yet"
+                description="Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to enable Connect with Google. IMAP still works below."
+              />
+            )}
+            <Heading level={3}>Other email with IMAP</Heading>
+            <Text color="secondary">For IONOS and similar hosts, enter the incoming server details. For Gmail without OAuth, use an app password on imap.gmail.com.</Text>
             <Grid columns={{ minWidth: 260, max: 2, repeat: "fit" }} gap={3}>
               <TextInput label="Email address / username" value={username} onChange={setUsername} />
               <TextInput label="Incoming mail server" value={host} onChange={setHost} />
@@ -309,7 +351,7 @@ export function EmailPage() {
               <TextInput label="Password or app password" value={password} onChange={setPassword} type="password" />
             </Grid>
             {busy ? <Text type="supporting">Checking the mail server. Keep this page open.</Text> : null}
-            <Button label={busy ? "Connecting…" : "Add inbox"} variant="primary" isLoading={busy} onClick={() => void connect()} />
+            <Button label={busy ? "Connecting…" : "Add IMAP inbox"} variant="secondary" isLoading={busy} onClick={() => void connect()} />
           </VStack>
         </Card>
       ) : null}
@@ -324,7 +366,7 @@ export function EmailPage() {
                 <ListItem
                   key={account.id}
                   label={account.username}
-                  description={`${account.host} · ${account.folder}`}
+                  description={`${account.authType === "google_oauth" ? "Google" : account.host} · ${account.folder}`}
                   isSelected={selected === account.id}
                   onClick={() => { setPage(1); setSelected(account.id); }}
                 />

@@ -1,19 +1,30 @@
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
+import { refreshGoogleAccessToken } from "./google-mail-oauth";
 import { enqueueMail, readMailbox, type MailboxConfig } from "./mailbox-store";
 import { htmlToText, parseOtaEmail } from "./mail";
 
-function imapClient(mailbox: Pick<MailboxConfig, "host" | "port" | "username" | "password">) {
+async function readyMailbox(mailbox: MailboxConfig): Promise<MailboxConfig> {
+  if (mailbox.authType !== "google_oauth") return mailbox;
+  if (!mailbox.password) throw new Error("Reconnect this Gmail account with Sign in with Google.");
+  const accessToken = await refreshGoogleAccessToken(mailbox.password);
+  return { ...mailbox, accessToken };
+}
+
+function imapClient(mailbox: MailboxConfig) {
+  const auth = mailbox.accessToken
+    ? { user: mailbox.username, accessToken: mailbox.accessToken }
+    : { user: mailbox.username, pass: mailbox.password };
   return new ImapFlow({
     host: mailbox.host,
     port: mailbox.port || 993,
     secure: true,
-    auth: { user: mailbox.username, pass: mailbox.password },
+    auth,
     logger: false,
   });
 }
 
-function imapErrorMessage(error: unknown, host: string) {
+function imapErrorMessage(error: unknown, mailbox: Pick<MailboxConfig, "host" | "authType">) {
   const detail = error && typeof error === "object" ? error as {
     message?: string;
     responseText?: string;
@@ -24,8 +35,10 @@ function imapErrorMessage(error: unknown, host: string) {
   const blob = [detail.message, detail.responseText, detail.serverResponseCode, detail.code].filter(Boolean).join(" ");
   const rejected = detail.authenticationFailed || /auth|login|credential|invalid/i.test(blob);
   if (rejected) {
-    if (/gmail\.com$/i.test(host)) {
-      return "Gmail rejected this password. Use a Google app password (16 characters), not the normal account password.";
+    if (mailbox.authType === "google_oauth" || /gmail\.com$/i.test(mailbox.host)) {
+      return mailbox.authType === "google_oauth"
+        ? "Google mail access expired or was revoked. Connect again with Sign in with Google."
+        : "Gmail rejected this password. Use Sign in with Google, or a Google app password.";
     }
     return "The mail server rejected the username or password.";
   }
@@ -41,26 +54,42 @@ async function closeImap(client: ImapFlow) {
 }
 
 /** Confirms host, port, username and password before an account is saved. */
-export async function verifyImapLogin(mailbox: Pick<MailboxConfig, "host" | "port" | "username" | "password" | "folder">) {
+export async function verifyImapLogin(mailbox: Pick<MailboxConfig, "host" | "port" | "username" | "password" | "folder"> & { authType?: MailboxConfig["authType"] }) {
   if (!mailbox.password) return { ok: false as const, error: "Enter the mailbox password." };
-  const client = imapClient(mailbox);
+  const full: MailboxConfig = {
+    method: "imap",
+    authType: mailbox.authType || "password",
+    host: mailbox.host,
+    port: mailbox.port || 993,
+    username: mailbox.username,
+    password: mailbox.password,
+    folder: mailbox.folder || "INBOX",
+    webhookSecret: "",
+    icalToken: "",
+  };
+  const client = imapClient(full);
   try {
     await client.connect();
-    const lock = await client.getMailboxLock(mailbox.folder || "INBOX");
+    const lock = await client.getMailboxLock(full.folder || "INBOX");
     const exists = client.mailbox && typeof client.mailbox === "object" ? client.mailbox.exists : 0;
     lock.release();
     await closeImap(client);
     return { ok: true as const, exists };
   } catch (error) {
     await closeImap(client);
-    return { ok: false as const, error: imapErrorMessage(error, mailbox.host) };
+    return { ok: false as const, error: imapErrorMessage(error, full) };
   }
 }
 
 /** Logs into the hotel mailbox over IMAPS (port 993) and queues unseen OTA mail. */
 export async function pollCpanelImapInbox(config?: MailboxConfig) {
-  const mailbox = config || await readMailbox();
-  if (!mailbox.password) {
+  let mailbox: MailboxConfig;
+  try {
+    mailbox = await readyMailbox(config || await readMailbox());
+  } catch (error) {
+    return { ok: false as const, error: error instanceof Error ? error.message : "Mailbox credentials are unavailable." };
+  }
+  if (!mailbox.password && !mailbox.accessToken) {
     return { ok: false as const, error: "Add the mailbox password in Settings. InnSync does not store it in the browser." };
   }
   const client = imapClient(mailbox);
@@ -97,7 +126,7 @@ export async function pollCpanelImapInbox(config?: MailboxConfig) {
     await closeImap(client);
   } catch (error) {
     await closeImap(client);
-    return { ok: false as const, error: imapErrorMessage(error, mailbox.host) };
+    return { ok: false as const, error: imapErrorMessage(error, mailbox) };
   }
   return { ok: true as const, queued, duplicates, skipped };
 }
@@ -112,11 +141,11 @@ export interface InboxRow {
 
 /** Reads message text for assistant triage without changing read flags. */
 export async function readImapPageForTriage(config: MailboxConfig, page: number, limit = 10) {
-  const client = new ImapFlow({ host: config.host, port: config.port || 993, secure: true,
-    auth: { user: config.username, pass: config.password }, logger: false });
+  const mailbox = await readyMailbox(config);
+  const client = imapClient(mailbox);
   try {
     await client.connect();
-    const lock = await client.getMailboxLock(config.folder || "INBOX");
+    const lock = await client.getMailboxLock(mailbox.folder || "INBOX");
     try {
       const exists = client.mailbox && typeof client.mailbox === "object" ? client.mailbox.exists : 0;
       const end = Math.max(0, exists - (page - 1) * limit);
@@ -126,20 +155,31 @@ export async function readImapPageForTriage(config: MailboxConfig, page: number,
       for await (const message of client.fetch(`${start}:${end}`, { envelope: true, uid: true, source: true })) {
         if (!message.source) continue;
         const parsed = await simpleParser(message.source);
-        messages.push({ id: String(message.uid || message.seq), from: parsed.from?.text || "",
-          subject: parsed.subject || "(no subject)", text: (parsed.text || htmlToText(String(parsed.html || ""))).slice(0, 4000) });
+        messages.push({
+          id: String(message.uid || message.seq),
+          from: parsed.from?.text || "",
+          subject: parsed.subject || "(no subject)",
+          text: (parsed.text || htmlToText(String(parsed.html || ""))).slice(0, 4000),
+        });
       }
       return messages.reverse();
-    } finally { lock.release(); }
+    } finally {
+      lock.release();
+    }
   } finally {
-    try { await client.logout(); } catch { try { await client.close(); } catch { /* already closed */ } }
+    await closeImap(client);
   }
 }
 
 /** Reads recent inbox headers. Does not mark messages as read. */
 export async function listImapInbox(limit = 20, config?: MailboxConfig, page = 1) {
-  const mailbox = config || await readMailbox();
-  if (!mailbox.password) {
+  let mailbox: MailboxConfig;
+  try {
+    mailbox = await readyMailbox(config || await readMailbox());
+  } catch (error) {
+    return { ok: false as const, error: error instanceof Error ? error.message : "Mailbox credentials are unavailable." };
+  }
+  if (!mailbox.password && !mailbox.accessToken) {
     return { ok: false as const, error: "Save the mailbox password to see the inbox." };
   }
   const client = imapClient(mailbox);
@@ -172,7 +212,7 @@ export async function listImapInbox(limit = 20, config?: MailboxConfig, page = 1
       lock.release();
     }
   } catch (error) {
-    return { ok: false as const, error: imapErrorMessage(error, mailbox.host) };
+    return { ok: false as const, error: imapErrorMessage(error, mailbox) };
   } finally {
     await closeImap(client);
   }

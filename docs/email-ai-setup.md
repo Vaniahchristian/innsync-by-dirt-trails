@@ -12,4 +12,9 @@ The Edge Function rejects requests until its secret is set. Analysis starts only
 
 ## Mailbox storage
 
-Connected IMAP accounts live in Supabase (`mail_accounts`). Passwords are encrypted with `MAILBOX_SECRET` before insert, so the database never holds the plain password. Set the same `MAILBOX_SECRET` in `frontend/.env.local` and in Vercel. Do not keep mailbox passwords in `.data/mailbox.json`.
+Connected accounts live in Supabase (`mail_accounts`).
+
+- **IMAP password** accounts (IONOS, cPanel, Microsoft 365, and similar): encrypted with `MAILBOX_SECRET`.
+- **Gmail / Google Workspace**: prefer **Sign in with Google**. The refresh token is encrypted with `MAILBOX_SECRET` and InnSync reads mail over IMAP with XOAUTH2. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and register the callback URL `/api/email/google/callback`.
+
+Do not keep mailbox passwords in `.data/mailbox.json`.
