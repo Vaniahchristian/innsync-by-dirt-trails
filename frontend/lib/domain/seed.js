@@ -66,7 +66,6 @@ PL.forEach((p,pi)=>{
   activity.push({platform:p,type,text,created_at:iso(now-(k*55+rnd()*40)*MIN)})});
 });
 activity.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));activity.forEach((a,i)=>a.id=i+1);
-const chat=[["mgr","Manager","Daniel Okello","Ruth, can you check whether the Booking.com payout for BDC-2003 has arrived?",95],["mgr","Finance","Ruth Nakato","Not yet. Booking.com usually pays out after check-out. I will confirm tomorrow.",80],["mgr","Manager","Daniel Okello","OK. Please also send me this month's cash summary before Friday.",70],["mgr","Finance","Ruth Nakato","Will do. A few mobile money payments need reconciling first, including EXP-2005.",55],["ops","Front Desk","Esther Mbabazi","The guest in EXP-2005 wants to pay by Mobile Money at arrival.",40],["ops","Manager","Daniel Okello","Fine. Please send the payment reference to Finance once they pay.",30],["mgr","Finance","Ruth Nakato","Reminder: refunds for cancelled bookings need your approval, Daniel.",12]].map((r,i)=>({id:"CM-"+(i+1),channel:r[0],role:r[1],sender:r[2],text:r[3],created_at:iso(now-r[4]*MIN)}));
 const free0=(type,day)=>UNITS.filter(u=>u.type===type).length-bookings.filter(b=>b.status!=="Cancelled"&&b.room===type&&b.room_unit&&day>=b.check_in&&day<b.check_out).length;
 const chinv=[];OTAS.forEach(ch=>ROOMS.forEach(([type])=>{for(let i=0;i<14;i++){const day=dadd(TS,i);let a=free0(type,day);
  if(ch==="Rasaven"&&type==="Classic Suite"&&i>=3&&i<=5)a+=1;
@@ -74,5 +73,5 @@ const chinv=[];OTAS.forEach(ch=>ROOMS.forEach(([type])=>{for(let i=0;i<14;i++){c
  chinv.push({channel:ch,room_type:type,day,available:a,reported_at:iso(now-20*MIN)})}}));
 const syncs=[];let sid=1;bookings.filter(b=>b.platform!=="Walk-in").sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,4).forEach(b=>OTAS.filter(c=>c!==b.platform).forEach(c=>{syncs.push({id:sid++,channel:c,room_type:b.room,start_date:b.check_in,end_date:b.check_out,reason:"INSERT "+b.id+" ("+b.platform+")",status:"done",attempts:1,last_error:null,created_at:b.created_at,done_at:iso(+new Date(b.created_at)+3000)})}));
 const engines=[{id:"eng1",name:"Hotel website (InnSync widget)",url:"https://www.example-hotel.com",method:"widget",created_at:iso(now-30*DAY)}];
-return{bookings,messages,activity,payments,chat,chinv,syncs,engines}}
+return{bookings,messages,activity,payments,chinv,syncs,engines}}
 if(typeof module!=="undefined")module.exports={genSeed,PL,OTAS,PFX,ROOMS,UNITS,dstr,dadd};

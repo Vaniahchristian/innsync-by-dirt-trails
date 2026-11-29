@@ -97,7 +97,6 @@ export function CashPage() {
               <Text type="code">{cashCsv(data.payments, cursor.getFullYear(), cursor.getMonth()).csv}</Text>
               <HStack gap={2} wrap="wrap">
                 <Button label="Download CSV" variant="secondary" onClick={download} />
-                <Button label="Post summary to finance chat" variant="secondary" onClick={() => hotel().postCashSummary(`Monthly cash report for ${label}: received ${money(window.inflow)}, refunds ${money(window.refunds)}, net ${money(window.inflow - window.refunds)}, ${money(window.expected)} still expected.`)} />
               </HStack>
               <Text type="supporting" color="secondary">Received money is counted only when marked received. Booking value is not cash.</Text>
             </VStack>

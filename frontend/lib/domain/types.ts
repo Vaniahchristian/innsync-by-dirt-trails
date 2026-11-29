@@ -84,15 +84,6 @@ export interface Payment {
   created_at: string;
 }
 
-export interface ChatMessage {
-  id: string;
-  channel: string;
-  role: string;
-  sender: string;
-  text: string;
-  created_at: string;
-}
-
 export interface SyncJob {
   [key: string]: unknown;
   id: string;
@@ -207,7 +198,6 @@ export interface HotelSnapshot {
   messages: GuestMessage[];
   activity: Activity[];
   payments: Payment[];
-  chat: ChatMessage[];
   syncs: SyncJob[];
   channelInventory: ChannelInventory[];
   engines: BookingEngine[];
@@ -225,5 +215,4 @@ export interface HotelSnapshot {
   endpointSecret: string | null;
   engineNotice: EngineNotice | null;
   drill: DrillResult | null;
-  lastRead: Record<string, number>;
 }

@@ -3,7 +3,7 @@
 import json,sys,subprocess,os
 from playwright.sync_api import sync_playwright
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-M=json.loads(subprocess.check_output(["node","-e","const g=require('"+ROOT+"/frontend/gen.js');const G=g.genSeed(new Date());console.log(JSON.stringify({bookings:G.bookings,messages:G.messages,activity:G.activity,payments:G.payments,team_messages:G.chat,room_units:g.UNITS.map(u=>({id:u.id,room_type:u.type})),sync_jobs:G.syncs,channel_inventory:G.chinv,booking_engines:G.engines,endpoints:[{id:'11111111-1111-1111-1111-111111111111',key:'pms',name:'Live PMS',url:'https://pms.example.com/h',events:['booking.status_changed'],active:true}],outbox:[]}))"]))
+M=json.loads(subprocess.check_output(["node","-e","const g=require('"+ROOT+"/frontend/lib/domain/seed.js');const G=g.genSeed(new Date());console.log(JSON.stringify({bookings:G.bookings,messages:G.messages,activity:G.activity,payments:G.payments,room_units:g.UNITS.map(u=>({id:u.id,room_type:u.type})),sync_jobs:G.syncs,channel_inventory:G.chinv,booking_engines:G.engines,endpoints:[{id:'11111111-1111-1111-1111-111111111111',key:'pms',name:'Live PMS',url:'https://pms.example.com/h',events:['booking.status_changed'],active:true}],outbox:[]}))"]))
 calls=[]; rpc=[0]
 def handle(route):
     r=route.request; hdr={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"*"}
@@ -27,7 +27,6 @@ with sync_playwright() as p:
     pg.fill('#wg','Second Guest'); pg.click('[data-a=wi]'); pg.wait_for_timeout(300); print("walk-in 2:",pg.evaluate("wiMsg"))
     pg.click('aside a[data-v="bookings"]'); pg.click('tr[data-a=bs]:has-text("Confirmed")'); pg.click('[data-a=bst][data-v=Cancelled]')
     pg.click('aside a[data-v="messages"]'); pg.fill('#rp','Hello guest'); pg.click('[data-a=snd]')
-    pg.click('aside a[data-v="chat"]'); pg.fill('#cmsg','Live chat test'); pg.click('[data-a=csend]')
     pg.click('aside a[data-v="integrations"]'); pg.click('[data-a=resync]'); pg.wait_for_timeout(300)
     for c in calls: print(c)
     print("errors",errs); b.close()

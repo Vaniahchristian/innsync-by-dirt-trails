@@ -1,6 +1,6 @@
 -- InnSync demo seed (sample data only), generated for 2026-11-18 by tools/make-seed.js.
 -- Safe to re-run: it clears the demo tables first. Run after all migrations.
-truncate messages, bookings, activity, payments, team_messages, sync_jobs, channel_inventory, booking_engines restart identity cascade;
+truncate messages, bookings, activity, payments, sync_jobs, channel_inventory, booking_engines restart identity cascade;
 alter table bookings disable trigger user; alter table messages disable trigger user; alter table payments disable trigger user; -- seed rows must not queue syncs or webhooks
 insert into bookings (id,platform,guest,room,room_unit,check_in,check_out,guests,amount,status,payment,eta,created_at) values
 ('BDC-2000','Booking.com','Joan Ssemwogerere','Classic Room','CR-101','2026-11-18','2026-11-20',2,240000,'Checked In','Paid','15:30','2026-11-12T08:37:10.031Z'),
@@ -338,14 +338,6 @@ insert into payments (id,booking_id,platform,amount,method,status,paid_at,due_at
 ('PAY-1105','WLK-2007','Walk-in',210000,'Card','received','2026-11-17T11:22:31.958Z',null,'2026-11-15T12:08:33.727Z'),
 ('PAY-1106','WLK-2008','Walk-in',480000,'Mobile Money','received','2026-11-18T07:04:52.676Z',null,'2026-11-13T14:30:10.906Z'),
 ('PAY-1107','WLK-2009','Walk-in',360000,'Cash','received','2026-11-15T11:27:45.520Z',null,'2026-11-11T13:18:18.612Z');
-insert into team_messages (id,channel,sender,role,text,created_at) values
-('CM-1','mgr','Daniel Okello','Manager','Ruth, can you check whether the Booking.com payout for BDC-2003 has arrived?','2026-11-18T07:25:00.000Z'),
-('CM-2','mgr','Ruth Nakato','Finance','Not yet. Booking.com usually pays out after check-out. I will confirm tomorrow.','2026-11-18T07:40:00.000Z'),
-('CM-3','mgr','Daniel Okello','Manager','OK. Please also send me this month''s cash summary before Friday.','2026-11-18T07:50:00.000Z'),
-('CM-4','mgr','Ruth Nakato','Finance','Will do. A few mobile money payments need reconciling first, including EXP-2005.','2026-11-18T08:05:00.000Z'),
-('CM-5','ops','Esther Mbabazi','Front Desk','The guest in EXP-2005 wants to pay by Mobile Money at arrival.','2026-11-18T08:20:00.000Z'),
-('CM-6','ops','Daniel Okello','Manager','Fine. Please send the payment reference to Finance once they pay.','2026-11-18T08:30:00.000Z'),
-('CM-7','mgr','Ruth Nakato','Finance','Reminder: refunds for cancelled bookings need your approval, Daniel.','2026-11-18T08:48:00.000Z');
 insert into sync_jobs (channel,room_type,start_date,end_date,reason,status,attempts,last_error,created_at,done_at) values
 ('Booking.com','Classic Suite','2026-12-01','2026-12-02','INSERT EXP-2004 (Expedia)','done',1,null,'2026-11-18T08:43:00.000Z','2026-11-18T08:43:03.000Z'),
 ('Rasaven','Classic Suite','2026-12-01','2026-12-02','INSERT EXP-2004 (Expedia)','done',1,null,'2026-11-18T08:43:00.000Z','2026-11-18T08:43:03.000Z'),

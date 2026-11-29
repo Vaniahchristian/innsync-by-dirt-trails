@@ -1,5 +1,4 @@
 import { supabaseConfig } from "@/lib/config";
-import { CHANNELS, STAFF } from "./constants";
 import { money, nightsBetween, rid, secret } from "./format";
 import { availableOn, freeUnit, inventoryDrift, minAvailable, scarcest } from "./inventory";
 import { dadd, dstr, genSeed, OTAS, PFX, ROOMS, UNITS } from "./seed";
@@ -23,7 +22,6 @@ function emptySnapshot(): HotelSnapshot {
     messages: [],
     activity: [],
     payments: [],
-    chat: [],
     syncs: [],
     channelInventory: [],
     engines: [],
@@ -41,7 +39,6 @@ function emptySnapshot(): HotelSnapshot {
     endpointSecret: null,
     engineNotice: null,
     drill: null,
-    lastRead: {},
   };
 }
 
@@ -106,7 +103,6 @@ export class HotelEngine {
     this.snapshot.messages = seed.messages;
     this.snapshot.activity = seed.activity;
     this.snapshot.payments = seed.payments;
-    this.snapshot.chat = seed.chat;
     this.snapshot.syncs = seed.syncs;
     this.snapshot.channelInventory = seed.chinv;
     this.snapshot.engines = seed.engines;
@@ -129,7 +125,7 @@ export class HotelEngine {
       return response.json();
     };
     const optional = (path: string) => get(path).catch(() => []);
-    const [bookings, messages, activity, endpoints, outbox, units, payments, chat, syncs, channelInventory, engines] = await Promise.all([
+    const [bookings, messages, activity, endpoints, outbox, units, payments, syncs, channelInventory, engines] = await Promise.all([
       get("bookings?select=*&order=created_at.desc"),
       get("messages?select=*&order=received_at.desc"),
       get("activity?select=*&order=created_at.desc&limit=200"),
@@ -137,7 +133,6 @@ export class HotelEngine {
       optional("outbox?select=*&order=created_at.desc&limit=100"),
       optional("room_units?select=*"),
       optional("payments?select=*"),
-      optional("team_messages?select=*&order=created_at.asc"),
       optional("sync_jobs?select=*&order=created_at.desc&limit=60"),
       optional("channel_inventory?select=*"),
       optional("booking_engines?select=id,name,url,method,created_at"),
@@ -148,7 +143,6 @@ export class HotelEngine {
     this.snapshot.endpoints = endpoints;
     this.snapshot.outbox = outbox;
     this.snapshot.payments = payments;
-    this.snapshot.chat = chat;
     this.snapshot.syncs = syncs;
     this.snapshot.channelInventory = channelInventory;
     this.snapshot.engines = engines;
@@ -201,13 +195,6 @@ export class HotelEngine {
     }
   }
 
-  private postChat(channel: string, sender: string, role: string, text: string) {
-    const message = { id: "CM-" + rid(), channel, sender, role, text, created_at: new Date().toISOString() };
-    this.snapshot.chat = [...this.snapshot.chat, message];
-    this.post("team_messages", message);
-    return message;
-  }
-
   setRole(role: Role) {
     this.snapshot.role = role;
     this.publish();
@@ -232,13 +219,6 @@ export class HotelEngine {
   setPref(key: keyof HotelSnapshot["prefs"], value: boolean) {
     this.snapshot.prefs = { ...this.snapshot.prefs, [key]: value };
     this.toast("Saved");
-    this.publish();
-  }
-
-  markChannelRead(channel: string) {
-    const stamp = Date.now();
-    if ((this.snapshot.lastRead[channel] || 0) >= stamp) return;
-    this.snapshot.lastRead = { ...this.snapshot.lastRead, [channel]: stamp };
     this.publish();
   }
 
@@ -335,7 +315,6 @@ export class HotelEngine {
   private rejected(input: NewBooking) {
     const text = `Overbooking prevented: ${input.platform} asked for ${input.room} ${input.check_in}–${input.check_out} but none is free. Request rejected and flagged.`;
     this.log(input.platform, "booking.rejected", text);
-    this.postChat("ops", "InnSync", "system", text);
   }
 
   private afterInventory(booking: Booking, kind: string) {
@@ -840,33 +819,8 @@ export class HotelEngine {
     }
     this.emit("payment.received", { payment_id: payment.id, booking_id: payment.booking_id, platform: payment.platform, amount: payment.amount, method: payment.method });
     this.log(payment.platform, "payment.received", `Payment ${payment.id} of ${money(payment.amount)} marked received (${payment.method})`);
-    this.postChat("mgr", "InnSync", "system", `${STAFF[this.snapshot.role]} marked ${payment.id} (${payment.booking_id}, ${money(payment.amount)}) as received.`);
-    this.toast("Marked received. Subscribed systems and the team chat were updated.");
+    this.toast("Marked received. Subscribed systems were notified.");
     this.publish();
-  }
-
-  postCashSummary(text: string) {
-    this.postChat("mgr", STAFF[this.snapshot.role], this.snapshot.role, text);
-    this.toast("Summary posted to the Manager ↔ Finance chat.");
-    this.publish();
-  }
-
-  sendChat(channel: string, text: string) {
-    const body = text.trim();
-    if (!body) return;
-    const role = this.snapshot.role;
-    this.postChat(channel, STAFF[role], role, body);
-    this.publish();
-    if (!this.snapshot.live && channel === "mgr") {
-      const other = role === "Manager" ? "Finance" : "Manager";
-      const replies = role === "Manager"
-        ? ["Thanks, I will reconcile that today.", "Noted. I will check the payout and update you.", "Received. I will include it in the monthly report."]
-        : ["Approved, please go ahead.", "Thanks Ruth. Let's go through it at the 3pm check-in.", "Good catch. Please follow up with the platform."];
-      setTimeout(() => {
-        this.postChat("mgr", STAFF[other], other, replies[Math.floor(Math.random() * replies.length)]);
-        this.publish();
-      }, 2500);
-    }
   }
 
   private armTick() {
@@ -934,8 +888,4 @@ let engine: HotelEngine | null = null;
 export function hotel() {
   if (!engine) engine = new HotelEngine();
   return engine;
-}
-
-export function channelsFor(role: Role) {
-  return CHANNELS.filter((channel) => (channel.roles as readonly string[]).includes(role));
 }

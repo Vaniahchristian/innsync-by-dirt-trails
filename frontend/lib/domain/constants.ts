@@ -68,17 +68,6 @@ export const EVENT_COLORS: Record<string, string> = {
   "availability.updated": "var(--blue)",
 };
 
-export const STAFF: Record<string, string> = {
-  Manager: "Daniel Okello",
-  Finance: "Ruth Nakato",
-  "Front Desk": "Esther Mbabazi",
-};
-
-export const CHANNELS = [
-  { id: "mgr", name: "Manager ↔ Finance", roles: ["Manager", "Finance"] },
-  { id: "ops", name: "Daily operations", roles: ["Manager", "Finance", "Front Desk"] },
-] as const;
-
 export const NAV = [
   { href: "/", label: "Dashboard", icon: "▦", exact: true },
   { href: "/bookings", label: "Bookings", icon: "▤" },
@@ -88,7 +77,6 @@ export const NAV = [
   { href: "/calendar", label: "Calendar", icon: "▥" },
   { href: "/guests", label: "Guests", icon: "☺" },
   { href: "/cash", label: "Cash Flow", icon: "$" },
-  { href: "/chat", label: "Team Chat", icon: "✎" },
   { href: "/integrations", label: "Accounts & Integrations", icon: "⇄" },
   { href: "/reports", label: "Reports", icon: "▲" },
   { href: "/webhooks", label: "API & Webhooks", icon: "⟲" },

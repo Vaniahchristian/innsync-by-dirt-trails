@@ -1,11 +1,10 @@
-import type { Activity, Booking, BookingEngine, ChannelInventory, ChatMessage, GuestMessage, Payment, SyncJob } from "./types";
+import type { Activity, Booking, BookingEngine, ChannelInventory, GuestMessage, Payment, SyncJob } from "./types";
 
 export interface SeedData {
   bookings: Booking[];
   messages: GuestMessage[];
   activity: Activity[];
   payments: Payment[];
-  chat: ChatMessage[];
   chinv: ChannelInventory[];
   syncs: SyncJob[];
   engines: BookingEngine[];
