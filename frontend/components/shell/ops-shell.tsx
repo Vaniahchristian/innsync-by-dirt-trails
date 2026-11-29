@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, Menu } from "lucide-react";
+import { useState } from "react";
+import { Compass, LogOut, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AppTour } from "@/components/app-tour";
 import { AssistantPanel } from "@/components/assistant-panel";
 import { EmailAlertBell, EmailNavBadge } from "@/components/email-alert-bell";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -55,6 +57,7 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
 
 export function OpsShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const [tourOpen, setTourOpen] = useState(false);
   async function signOut() {
     await fetch("/api/auth/session", { method: "DELETE" });
     window.location.assign("/sign-in");
@@ -64,7 +67,7 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-[100dvh] bg-background">
       <div className="mx-auto flex min-h-[100dvh] max-w-[1400px]">
         <aside className="sticky top-0 hidden h-[100dvh] w-64 shrink-0 flex-col border-r border-border bg-muted/50 p-4 lg:flex">
-          <Link href="/" className="mb-6 shrink-0 px-3 text-lg font-semibold tracking-tight">
+          <Link href="/" data-tour-brand className="mb-6 shrink-0 px-3 text-lg font-semibold tracking-tight">
             InnSync
           </Link>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
@@ -89,10 +92,11 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
                 </div>
               </SheetContent>
             </Sheet>
-            <div className="text-sm font-semibold tracking-tight">InnSync</div>
+            <div data-tour-brand className="text-sm font-semibold tracking-tight">InnSync</div>
             <div className="ml-auto flex items-center gap-2">
-              <EmailAlertBell />
-              <AssistantPanel />
+              <Button variant="ghost" size="icon" aria-label="Take a tour" title="Take a tour" onClick={() => setTourOpen(true)}><Compass className="size-4" /></Button>
+              <span className="inline-flex" data-tour-alerts><EmailAlertBell /></span>
+              <span className="inline-flex" data-tour-assistant><AssistantPanel /></span>
               <Button variant="ghost" size="icon" aria-label="Sign out" onClick={() => void signOut()}>
                 <LogOut className="size-4" />
               </Button>
@@ -100,8 +104,9 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
           </header>
 
           <div className="hidden items-center justify-end gap-2 border-b border-border bg-background px-8 py-3 lg:flex">
-            <EmailAlertBell />
-            <AssistantPanel />
+            <Button variant="ghost" size="sm" className="gap-2" onClick={() => setTourOpen(true)}><Compass className="size-4" /> Take a tour</Button>
+            <span className="inline-flex" data-tour-alerts><EmailAlertBell /></span>
+            <span className="inline-flex" data-tour-assistant><AssistantPanel /></span>
             <Button variant="ghost" size="sm" className="gap-2" onClick={() => void signOut()}>
               <LogOut className="size-4" /> Sign out
             </Button>
@@ -110,6 +115,7 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
           <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
         </div>
       </div>
+      <AppTour open={tourOpen} onClose={() => setTourOpen(false)} />
     </div>
   );
 }

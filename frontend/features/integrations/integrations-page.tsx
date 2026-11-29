@@ -31,7 +31,10 @@ export function IntegrationsPage() {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [method, setMethod] = useState("widget");
-  const [emailCount, setEmailCount] = useState<number | null>(null);
+  const [emailAccounts, setEmailAccounts] = useState<Array<{ id: string; username: string; host: string; folder: string; authType?: string }>>([]);
+  const [emailAlerts, setEmailAlerts] = useState<Array<{ id: string; accountId: string; page: number; category: string; summary: string; priority: string }>>([]);
+  const [emailReady, setEmailReady] = useState(false);
+  const emailCount = emailReady ? emailAccounts.length : null;
 
   useEffect(() => {
     if (requested) setFilter(requested);
@@ -39,10 +42,32 @@ export function IntegrationsPage() {
 
   useEffect(() => {
     void hotel().refreshIntegrations();
-    void fetch("/api/email/accounts")
-      .then((response) => response.json())
-      .then((result) => setEmailCount(Array.isArray(result.accounts) ? result.accounts.length : 0))
-      .catch(() => setEmailCount(null));
+    void Promise.all([
+      fetch("/api/email/accounts").then(async (response) => {
+        if (!response.ok) return [];
+        const result = await response.json();
+        return Array.isArray(result.accounts) ? result.accounts : [];
+      }),
+      fetch("/api/email/triage", { cache: "no-store" }).then(async (response) => {
+        if (!response.ok) return [];
+        const result = await response.json();
+        return Array.isArray(result.highlights) ? result.highlights : [];
+      }),
+    ])
+      .then(([accounts, highlights]) => {
+        setEmailAccounts(accounts);
+        setEmailAlerts(
+          highlights.filter((item: { category?: string }) =>
+            ["booking", "inquiry", "cancellation", "urgent"].includes(String(item.category || "")),
+          ),
+        );
+        setEmailReady(true);
+      })
+      .catch(() => {
+        setEmailAccounts([]);
+        setEmailAlerts([]);
+        setEmailReady(true);
+      });
   }, []);
 
   if (!data.ready) return <p className="text-muted-foreground">Loading accounts…</p>;
@@ -63,7 +88,36 @@ export function IntegrationsPage() {
     { key: "risk", header: "Risk" },
   ];
   const jobs = data.syncs.slice(0, 10);
-  const activity = data.activity.filter((item) => filter === "All" || item.platform === filter).slice(0, 40);
+  const emailFilter = filter === "Email inboxes";
+  const hotelActivity = data.activity
+    .filter((item) => filter === "All" || (!emailFilter && item.platform === filter))
+    .slice(0, 40)
+    .map((item) => ({
+      id: String(item.id),
+      title: `${item.platform} · ${item.type}`,
+      text: item.text,
+      when: item.created_at,
+      href: null as string | null,
+    }));
+  const mailboxActivity = emailAccounts.map((account) => ({
+    id: `mailbox-${account.id}`,
+    title: `Email inboxes · connected`,
+    text: `${account.username} on ${account.authType === "google_oauth" ? "Google" : account.host} · ${account.folder}`,
+    when: "",
+    href: `/email?account=${encodeURIComponent(account.id)}`,
+  }));
+  const alertActivity = emailAlerts.slice(0, 20).map((item) => ({
+    id: `alert-${item.accountId}-${item.id}`,
+    title: `Email inboxes · ${item.category}`,
+    text: `${item.summary} · ${item.priority} priority`,
+    when: "",
+    href: `/email?account=${encodeURIComponent(item.accountId)}&page=${item.page}&message=${encodeURIComponent(item.id)}`,
+  }));
+  const activity = emailFilter
+    ? [...mailboxActivity, ...alertActivity]
+    : filter === "All"
+      ? [...mailboxActivity, ...alertActivity, ...hotelActivity].slice(0, 40)
+      : hotelActivity;
   const eventColumns: Column<IntegrationEventRecord>[] = [
     { key: "source", header: "Source" },
     { key: "platform", header: "Platform" },
@@ -115,6 +169,50 @@ export function IntegrationsPage() {
           );
         })}
       </ul>
+
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+          <CardTitle className="text-lg">Connected inboxes</CardTitle>
+          <Button size="sm" variant="secondary" asChild>
+            <Link href="/email">{emailAccounts.length ? "Open Email" : "Connect email"}</Link>
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {!emailReady ? <p className="text-sm text-muted-foreground">Loading inboxes…</p> : null}
+          {emailReady && !emailAccounts.length ? (
+            <p className="text-sm text-muted-foreground">
+              No mailboxes connected yet. Use Email → Connect email for Gmail or IMAP.
+            </p>
+          ) : null}
+          {emailAccounts.length ? (
+            <ul className="divide-y rounded-md border">
+              {emailAccounts.map((account) => (
+                <li key={account.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{account.username}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {account.authType === "google_oauth" ? "Google" : account.host} · {account.folder}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <StatusBadge status="Connected" />
+                    <Button size="sm" variant="secondary" asChild>
+                      <Link href={`/email?account=${encodeURIComponent(account.id)}`}>Inbox</Link>
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {emailAlerts.length ? (
+            <p className="text-sm text-muted-foreground">
+              {emailAlerts.length} flagged booking/inquiry alerts from connected inboxes.{" "}
+              <Link href="/email" className="text-primary underline-offset-4 hover:underline">Review on Email</Link>
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
+
       <div className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Incoming events</h2>
         <p className="text-muted-foreground">
@@ -247,20 +345,38 @@ export function IntegrationsPage() {
             </SelectContent>
           </Select>
         </Field>
-        <ul className="divide-y rounded-md border">
-          {activity.map((item) => (
-            <li key={item.id} className="flex flex-col gap-1 p-3 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <div className="text-sm font-medium">
-                  {item.platform} · {item.type}
-                </div>
-                <p className="text-sm text-muted-foreground">{item.text}</p>
-              </div>
-              <span className="shrink-0 text-xs text-muted-foreground">{ago(item.created_at)}</span>
-            </li>
-          ))}
-        </ul>
-        {activity.length === 0 ? <p className="text-muted-foreground">No activity yet.</p> : null}
+        {activity.length ? (
+          <ul className="divide-y rounded-md border">
+            {activity.map((item) => {
+              const body = (
+                <>
+                  <div>
+                    <div className="text-sm font-medium">{item.title}</div>
+                    <p className="text-sm text-muted-foreground">{item.text}</p>
+                  </div>
+                  {item.when ? <span className="shrink-0 text-xs text-muted-foreground">{ago(item.when)}</span> : null}
+                </>
+              );
+              return (
+                <li key={item.id}>
+                  {item.href ? (
+                    <Link href={item.href} className="flex flex-col gap-1 p-3 hover:bg-muted/40 sm:flex-row sm:items-start sm:justify-between">
+                      {body}
+                    </Link>
+                  ) : (
+                    <div className="flex flex-col gap-1 p-3 sm:flex-row sm:items-start sm:justify-between">{body}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">
+            {emailFilter
+              ? "No email inbox activity yet. Connect a mailbox on Email, then refresh this page."
+              : "No activity yet."}
+          </p>
+        )}
       </div>
     </div>
   );
