@@ -21,7 +21,9 @@ export default function SignInPage() {
       const response = await fetch("/api/auth/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not sign in.");
-      router.push("/");
+      const next = new URLSearchParams(window.location.search).get("next") || "/";
+      const destination = new URL(next, window.location.origin);
+      router.replace(next.startsWith("/") && destination.origin === window.location.origin ? destination.pathname + destination.search : "/");
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not sign in.");
@@ -35,7 +37,7 @@ export default function SignInPage() {
       <CardHeader><CardTitle>Sign in to InnSync</CardTitle></CardHeader>
       <CardContent>
         <form onSubmit={(event) => void signIn(event)} className="space-y-4">
-          <p className="text-sm text-muted-foreground">Use your staff account to access company email and the assistant.</p>
+          <p className="text-sm text-muted-foreground">Use your staff account to access your InnSync workspace.</p>
           <label className="block space-y-1 text-sm">Email<Input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
           <label className="block space-y-1 text-sm">Password<Input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}

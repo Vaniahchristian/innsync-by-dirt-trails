@@ -1,8 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useEffect } from "react";
-import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,11 +15,6 @@ export function AssistantPanel() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [signedIn, setSignedIn] = useState(false);
-
-  useEffect(() => {
-    void fetch("/api/auth/session").then((response) => setSignedIn(response.ok)).catch(() => setSignedIn(false));
-  }, []);
 
   async function ask(value = question) {
     const next = value.trim();
@@ -70,9 +63,7 @@ export function AssistantPanel() {
   return <Sheet>
     <SheetTrigger asChild><Button variant="outline" size="sm" className="gap-2"><Sparkles className="size-4" /> Ask InnSync</Button></SheetTrigger>
     <SheetContent side="right" className="flex w-full flex-col p-5 sm:max-w-md">
-      <SheetHeader className="flex flex-row items-center justify-between"><SheetTitle>InnSync assistant</SheetTitle>{signedIn ? <Button variant="ghost" size="sm" onClick={() => { void fetch("/api/auth/session", { method: "DELETE" }).then(() => { setSignedIn(false); setTurns([]); }); }}>Sign out</Button> : null}</SheetHeader>
-      {!signedIn ? <div className="mt-4 rounded-lg border p-4 text-sm"><p className="mb-3">Sign in with a staff account to ask about company records.</p><Button asChild><Link href="/sign-in">Sign in</Link></Button></div> : null}
-      {signedIn ? <>
+      <SheetHeader><SheetTitle>InnSync assistant</SheetTitle></SheetHeader>
       <p className="text-sm text-muted-foreground">Ask about bookings, messages, rooms, payments, and connection activity. Answers use the records currently loaded in this workspace.</p>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-4" aria-live="polite">
         {!turns.length ? <div className="space-y-2">
@@ -90,7 +81,6 @@ export function AssistantPanel() {
         <Input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about your operations…" aria-label="Ask InnSync" maxLength={1000} />
         <Button type="submit" disabled={busy || !question.trim()}>Ask</Button>
       </form>
-      </> : null}
     </SheetContent>
   </Sheet>;
 }

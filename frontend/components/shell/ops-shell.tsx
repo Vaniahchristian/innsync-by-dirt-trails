@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import { LogOut, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AssistantPanel } from "@/components/assistant-panel";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -51,6 +51,10 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
 
 export function OpsShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  async function signOut() {
+    await fetch("/api/auth/session", { method: "DELETE" });
+    window.location.assign("/sign-in");
+  }
 
   return (
     <div className="min-h-[100dvh] bg-background">
@@ -82,10 +86,10 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
               </SheetContent>
             </Sheet>
             <div className="text-sm font-semibold tracking-tight">InnSync</div>
-            <div className="ml-auto"><AssistantPanel /></div>
+            <div className="ml-auto flex items-center gap-2"><AssistantPanel /><Button variant="ghost" size="icon" aria-label="Sign out" onClick={() => void signOut()}><LogOut className="size-4" /></Button></div>
           </header>
 
-          <div className="hidden justify-end border-b border-border bg-background px-8 py-3 lg:flex"><AssistantPanel /></div>
+          <div className="hidden items-center justify-end gap-2 border-b border-border bg-background px-8 py-3 lg:flex"><AssistantPanel /><Button variant="ghost" size="sm" className="gap-2" onClick={() => void signOut()}><LogOut className="size-4" /> Sign out</Button></div>
 
           <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
         </div>
