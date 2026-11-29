@@ -113,6 +113,7 @@ export function EmailPage() {
   const [scanning, setScanning] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [sendingId, setSendingId] = useState<string | null>(null);
+  const [draftingId, setDraftingId] = useState<string | null>(null);
   const [host, setHost] = useState("");
   const [port, setPort] = useState("993");
   const [username, setUsername] = useState("");
@@ -433,10 +434,36 @@ export function EmailPage() {
     }
   }
 
+  async function generateDraft(item: Highlight) {
+    if (!selected) return;
+    setDraftingId(item.id);
+    try {
+      const response = await fetch("/api/email/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId: selected, messageId: item.id }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Could not generate draft.");
+      const draft = typeof data.draftReply === "string" ? data.draftReply : "";
+      if (!draft.trim()) throw new Error("AI returned an empty draft.");
+      setDrafts((current) => ({ ...current, [item.id]: draft }));
+      announce({ status: "success", title: "Draft ready", description: "Review the reply, then approve & send." });
+    } catch (error) {
+      announce({
+        status: "error",
+        title: "Draft failed",
+        description: error instanceof Error ? error.message : "Could not generate draft.",
+      });
+    } finally {
+      setDraftingId(null);
+    }
+  }
+
   async function sendDraft(item: Highlight) {
     const body = (drafts[item.id] || "").trim();
     if (!selected || !body) {
-      announce({ status: "error", title: "Draft empty", description: "Edit the draft before approving send." });
+      announce({ status: "error", title: "Draft empty", description: "Generate or edit a draft before approving send." });
       return;
     }
     setSendingId(item.id);
@@ -678,39 +705,46 @@ export function EmailPage() {
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">
-            Booking and inquiry flags appear automatically. Click a message above to read it, then edit and approve a draft reply here.
+            Booking and inquiry flags appear automatically. Press Generate draft, edit if needed, then Approve & send.
           </p>
           {scanning ? <HighlightSkeleton /> : null}
           {!scanning && highlights.length ? (
             <div className="flex flex-col gap-3">
               {highlights.map((item) => {
-                const subject = messages.find((message) => message.id === item.id)?.subject || "Email";
+                const subject = messages.find((message) => message.id === item.id)?.subject || item.summary || "Email";
+                const draftText = drafts[item.id] ?? "";
+                const busy = draftingId === item.id || sendingId === item.id;
                 return (
                   <div key={item.id} className="rounded-lg border p-4">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={flagVariant(item.category)}>{item.category}</Badge>
                       <span className="text-xs text-muted-foreground">{item.priority} priority</span>
                     </div>
-                    <p className="mt-2 text-sm font-medium">{item.summary}</p>
-                    <p className="text-xs text-muted-foreground">{subject}</p>
+                    <p className="mt-2 text-sm font-medium">{subject}</p>
+                    {item.summary && item.summary !== subject ? (
+                      <p className="text-xs text-muted-foreground">{item.summary}</p>
+                    ) : null}
                     <Field className="mt-3">
                       <FieldLabel>Draft reply</FieldLabel>
                       <Textarea
-                        value={drafts[item.id] ?? ""}
+                        value={draftText}
                         onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
-                        rows={4}
-                        placeholder="AI draft appears here when available. Staff must approve before send."
+                        rows={5}
+                        placeholder="Press Generate draft to let AI write a reply. You can edit it before send."
                       />
                     </Field>
                     <div className="mt-3 flex flex-wrap gap-2">
+                      <Button size="sm" variant="secondary" disabled={busy} onClick={() => void generateDraft(item)}>
+                        {draftingId === item.id ? "Generating…" : draftText.trim() ? "Regenerate draft" : "Generate draft"}
+                      </Button>
                       <Button
                         size="sm"
-                        disabled={sendingId === item.id || !(drafts[item.id] || "").trim()}
+                        disabled={busy || !draftText.trim()}
                         onClick={() => void sendDraft(item)}
                       >
                         {sendingId === item.id ? "Sending…" : "Approve & send"}
                       </Button>
-                      <Button size="sm" variant="secondary" disabled={sendingId === item.id} onClick={() => discardDraft(item.id)}>
+                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => discardDraft(item.id)}>
                         Discard
                       </Button>
                     </div>
