@@ -728,43 +728,68 @@ export function EmailPage() {
       </Card>
 
       <Sheet open={Boolean(openMessageId)} onOpenChange={(open) => { if (!open) setOpenMessageId(null); }}>
-        <SheetContent side="right" className="flex w-full flex-col gap-4 overflow-y-auto sm:max-w-xl">
-          <SheetHeader className="p-0 text-left">
-            <SheetTitle className="pr-8 text-left text-base leading-snug">
-              {messageDetail?.subject || messages.find((row) => row.id === openMessageId)?.subject || "Message"}
-            </SheetTitle>
-          </SheetHeader>
-          {loadingMessage ? (
-            <div className="flex flex-col gap-3">
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-4 w-1/2" />
-              <Skeleton className="h-40 w-full" />
-            </div>
-          ) : null}
-          {messageError ? (
-            <Alert variant="destructive">
-              <AlertTitle>Could not open message</AlertTitle>
-              <AlertDescription>{messageError}</AlertDescription>
-            </Alert>
-          ) : null}
-          {messageDetail ? (
-            <div className="flex flex-col gap-4">
-              <div className="space-y-1 text-sm">
-                <p><span className="text-muted-foreground">From:</span> {messageDetail.from}</p>
-                {messageDetail.to.length ? <p><span className="text-muted-foreground">To:</span> {messageDetail.to.join(", ")}</p> : null}
-                {messageDetail.cc.length ? <p><span className="text-muted-foreground">Cc:</span> {messageDetail.cc.join(", ")}</p> : null}
-                {messageDetail.date ? <p><span className="text-muted-foreground">Date:</span> {new Date(messageDetail.date).toLocaleString()}</p> : null}
-                {flagsById.get(messageDetail.id) ? (
-                  <Badge variant={flagVariant(flagsById.get(messageDetail.id)!.category)}>
-                    {flagsById.get(messageDetail.id)!.category}
-                  </Badge>
+        <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+          <div className="shrink-0 border-b border-border px-5 py-4 pr-14">
+            <SheetHeader className="gap-2 p-0 text-left">
+              <SheetTitle className="text-left text-lg leading-snug">
+                {messageDetail?.subject || messages.find((row) => row.id === openMessageId)?.subject || "Message"}
+              </SheetTitle>
+              {messageDetail && flagsById.get(messageDetail.id) ? (
+                <Badge variant={flagVariant(flagsById.get(messageDetail.id)!.category)} className="w-fit">
+                  {flagsById.get(messageDetail.id)!.category}
+                </Badge>
+              ) : null}
+            </SheetHeader>
+            {messageDetail ? (
+              <dl className="mt-3 grid gap-1.5 text-sm">
+                <div className="grid gap-0.5 sm:grid-cols-[4.5rem_1fr]">
+                  <dt className="text-muted-foreground">From</dt>
+                  <dd className="break-words">{messageDetail.from}</dd>
+                </div>
+                {messageDetail.to.length ? (
+                  <div className="grid gap-0.5 sm:grid-cols-[4.5rem_1fr]">
+                    <dt className="text-muted-foreground">To</dt>
+                    <dd className="break-words">{messageDetail.to.join(", ")}</dd>
+                  </div>
                 ) : null}
+                {messageDetail.cc.length ? (
+                  <div className="grid gap-0.5 sm:grid-cols-[4.5rem_1fr]">
+                    <dt className="text-muted-foreground">Cc</dt>
+                    <dd className="break-words">{messageDetail.cc.join(", ")}</dd>
+                  </div>
+                ) : null}
+                {messageDetail.date ? (
+                  <div className="grid gap-0.5 sm:grid-cols-[4.5rem_1fr]">
+                    <dt className="text-muted-foreground">Date</dt>
+                    <dd>{new Date(messageDetail.date).toLocaleString()}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            ) : null}
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            {loadingMessage ? (
+              <div className="flex flex-col gap-3">
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-40 w-full" />
               </div>
-              <div className="rounded-lg border bg-muted/30 p-4">
-                <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">{messageDetail.text || "No readable text in this message."}</pre>
-              </div>
-            </div>
-          ) : null}
+            ) : null}
+            {messageError ? (
+              <Alert variant="destructive">
+                <AlertTitle>Could not open message</AlertTitle>
+                <AlertDescription>{messageError}</AlertDescription>
+              </Alert>
+            ) : null}
+            {messageDetail ? (
+              <article className="max-w-prose">
+                <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-7 text-foreground">
+                  {messageDetail.text || "No readable text in this message."}
+                </pre>
+              </article>
+            ) : null}
+          </div>
         </SheetContent>
       </Sheet>
     </div>

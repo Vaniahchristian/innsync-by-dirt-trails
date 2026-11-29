@@ -27,7 +27,7 @@ function keywordHighlight(email: Email): Highlight | null {
     return {
       id: email.id,
       category: rule.category,
-      summary: `Flagged from subject/body keywords for ${rule.category}.`,
+      summary: String(email.subject || "Email").slice(0, 160),
       priority: rule.priority,
       draftReply: "",
     };

@@ -25,7 +25,7 @@ export function flagFromKeywords(
       out.push({
         id: message.id,
         category: rule.category,
-        summary: `Flagged from keywords for ${rule.category}: ${String(message.subject || "Email").slice(0, 120)}`,
+        summary: String(message.subject || "Email").slice(0, 160),
         priority: rule.priority,
         draftReply: "",
       });
