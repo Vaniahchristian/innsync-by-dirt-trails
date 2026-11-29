@@ -16,7 +16,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils";
 import { hotel } from "@/lib/domain/engine";
 import { ago } from "@/lib/domain/format";
-import { PLATFORMS } from "@/lib/domain/types";
+import { REPULL_PLATFORMS } from "@/lib/integrations/catalog";
 import { useHotel } from "@/lib/store/use-hotel";
 
 export function MessagesPage() {
@@ -66,7 +66,7 @@ export function MessagesPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {["All", ...PLATFORMS].map((item) => (
+              {["All", ...REPULL_PLATFORMS].map((item) => (
                 <SelectItem key={item} value={item}>
                   {item}
                 </SelectItem>

@@ -28,10 +28,10 @@ import { cn } from "@/lib/utils";
 import { ago, greeting, money, sumAmounts } from "@/lib/domain/format";
 import { availableOn, occupancy } from "@/lib/domain/inventory";
 import { dstr } from "@/lib/domain/seed";
-import { PLATFORMS } from "@/lib/domain/types";
+import { REPULL_PLATFORMS } from "@/lib/integrations/catalog";
 import { useHotel } from "@/lib/store/use-hotel";
 
-const FILTERS = ["All Platforms", ...PLATFORMS];
+const FILTERS = ["All Platforms", ...REPULL_PLATFORMS];
 
 export function DashboardPage() {
   const hotel = useHotel();
@@ -59,7 +59,7 @@ export function DashboardPage() {
   const shown = (arrivals === "upcoming" ? upcoming : staying).slice(0, 8);
   const hello = greeting(new Date());
   const inboxRows = open.filter((message) => inbox === "a" || message.kind === inbox).slice(0, 6);
-  const platformRows = PLATFORMS.filter(matches).map((name) => {
+  const platformRows = REPULL_PLATFORMS.filter(matches).map((name) => {
     const rows = hotel.bookings.filter((booking) => booking.platform === name);
     return {
       id: name,

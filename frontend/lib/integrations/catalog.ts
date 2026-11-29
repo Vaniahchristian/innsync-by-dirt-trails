@@ -20,6 +20,8 @@ export const INTEGRATIONS: IntegrationAccount[] = [
   { id: "email", name: "Email inboxes", path: "email", summary: "Gmail, Microsoft 365, and other IMAP mailboxes", status: "disconnected", connectStatus: "connected", builtIn: false },
 ];
 
+export const REPULL_PLATFORMS = INTEGRATIONS.filter((account) => account.path === "repull").map((account) => account.name);
+
 export function defaultIntegrationState() {
   return Object.fromEntries(INTEGRATIONS.map((account) => [account.id, account.status]));
 }

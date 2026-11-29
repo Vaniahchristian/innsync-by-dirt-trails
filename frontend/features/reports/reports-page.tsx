@@ -7,14 +7,15 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { money } from "@/lib/domain/format";
 import { sourceReport } from "@/lib/domain/reports";
-import { PLATFORMS } from "@/lib/domain/types";
 import { useHotel } from "@/lib/store/use-hotel";
 
 export function ReportsPage() {
   const data = useHotel();
   const [days, setDays] = useState("7");
   if (!data.ready) return <p className="text-muted-foreground">Loading reports…</p>;
-  const report = sourceReport(data.bookings, [...PLATFORMS], Number(days));
+  const since = Date.now() - Number(days) * 86400000;
+  const sources = [...new Set(data.bookings.filter((booking) => +new Date(booking.created_at) >= since).map((booking) => booking.platform))].sort();
+  const report = sourceReport(data.bookings, sources, Number(days));
   const peak = Math.max(1, ...Object.values(report.byPlatform));
   const urgent = data.messages.filter((message) => message.kind === "u" && message.status === "open").length;
 
@@ -39,7 +40,7 @@ export function ReportsPage() {
             <CardTitle className="text-lg">Reservations by source</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            {PLATFORMS.map((name) => {
+            {sources.map((name) => {
               const count = report.byPlatform[name] || 0;
               return (
                 <div key={name} className="space-y-2">
@@ -51,6 +52,7 @@ export function ReportsPage() {
                 </div>
               );
             })}
+            {!sources.length ? <p className="text-sm text-muted-foreground">No reservation sources yet.</p> : null}
           </CardContent>
         </Card>
         <Card>

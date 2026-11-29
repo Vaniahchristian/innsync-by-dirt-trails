@@ -24,7 +24,8 @@ import {
 import { StatusBadge } from "@/components/ui/status-badge";
 import { hotel } from "@/lib/domain/engine";
 import { formatDay, money } from "@/lib/domain/format";
-import { BOOKING_STATUSES, PLATFORMS, type Booking } from "@/lib/domain/types";
+import { BOOKING_STATUSES, type Booking } from "@/lib/domain/types";
+import { REPULL_PLATFORMS } from "@/lib/integrations/catalog";
 import { useHotel } from "@/lib/store/use-hotel";
 
 const STATUSES = ["All", ...BOOKING_STATUSES];
@@ -82,7 +83,7 @@ export function BookingsPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {["All", ...PLATFORMS].map((item) => (
+              {["All", ...REPULL_PLATFORMS].map((item) => (
                 <SelectItem key={item} value={item}>
                   {item}
                 </SelectItem>
