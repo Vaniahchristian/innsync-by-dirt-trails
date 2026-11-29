@@ -9,11 +9,11 @@ const badgeVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground",
         secondary: "bg-secondary text-secondary-foreground",
-        destructive: "bg-destructive text-white",
+        destructive: "bg-destructive/15 text-destructive",
         outline: "border-border text-foreground",
-        success: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
-        warning: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
-        info: "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200",
+        success: "bg-success text-success-foreground",
+        warning: "bg-warning text-warning-foreground",
+        info: "bg-info text-info-foreground",
       },
     },
     defaultVariants: {

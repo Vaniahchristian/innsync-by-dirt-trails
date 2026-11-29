@@ -105,7 +105,6 @@ export function DashboardPage() {
           label="Bookings today"
           value={String(createdToday.length)}
           note={`${createdToday.length >= createdYesterday ? "Up" : "Down"} ${Math.abs(createdToday.length - createdYesterday)} vs. yesterday`}
-          tone="blue"
         />
         <Metric label="Open messages" value={String(open.length)} note={`${open.filter((message) => message.kind === "u").length} urgent`} />
         <Metric label="Rooms occupied" value={`${rooms.occupied} / ${rooms.total}`} note="Tonight" />
@@ -288,9 +287,9 @@ export function DashboardPage() {
   );
 }
 
-function Metric({ label, value, note, tone }: { label: string; value: string; note: string; tone?: "blue" }) {
+function Metric({ label, value, note }: { label: string; value: string; note: string }) {
   return (
-    <Card className={cn(tone === "blue" && "border-primary/30 bg-primary/5")}>
+    <Card>
       <CardContent className="flex flex-col gap-1 pt-5">
         <h4 className="text-sm font-medium text-muted-foreground">{label}</h4>
         <p className="text-2xl font-semibold tracking-tight">{value}</p>

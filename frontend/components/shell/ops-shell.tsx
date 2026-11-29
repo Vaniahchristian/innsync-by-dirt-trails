@@ -32,7 +32,9 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
                   onClick={onNavigate}
                   className={cn(
                     "block rounded-md px-3 py-2 text-sm transition-colors",
-                    active ? "bg-primary text-primary-foreground" : "text-foreground/80 hover:bg-accent hover:text-accent-foreground",
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "text-foreground/80 hover:bg-accent hover:text-accent-foreground",
                   )}
                 >
                   {item.label}
@@ -50,9 +52,9 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   return (
-    <div className="min-h-[100dvh] bg-[radial-gradient(circle_at_top_left,oklch(0.96_0.02_155),transparent_40%),linear-gradient(180deg,oklch(0.985_0.004_95),oklch(0.97_0.008_95))] dark:bg-[radial-gradient(circle_at_top_left,oklch(0.28_0.04_155),transparent_35%),linear-gradient(180deg,oklch(0.18_0.015_155),oklch(0.16_0.01_155))]">
+    <div className="min-h-[100dvh] bg-background">
       <div className="mx-auto flex min-h-[100dvh] max-w-[1400px]">
-        <aside className="sticky top-0 hidden h-[100dvh] w-64 shrink-0 border-r border-border/80 bg-card/70 p-4 backdrop-blur lg:block">
+        <aside className="sticky top-0 hidden h-[100dvh] w-64 shrink-0 border-r border-border bg-muted/50 p-4 lg:block">
           <Link href="/" className="mb-8 block px-3 text-lg font-semibold tracking-tight">
             InnSync
           </Link>
@@ -60,14 +62,14 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border/70 bg-background/80 px-4 py-3 backdrop-blur lg:hidden">
+          <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-background px-4 py-3 lg:hidden">
             <Sheet>
               <SheetTrigger asChild>
                 <Button variant="outline" size="icon" aria-label="Open navigation">
                   <Menu />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="w-[18rem] p-4">
+              <SheetContent side="left" className="w-[18rem] bg-background p-4">
                 <SheetHeader className="mb-4 p-0">
                   <SheetTitle>InnSync</SheetTitle>
                 </SheetHeader>
