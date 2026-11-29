@@ -7,6 +7,7 @@ import { Grid } from "@astryxdesign/core/Grid";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { List, ListItem } from "@astryxdesign/core/List";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { ago } from "@/lib/domain/format";
 
@@ -14,14 +15,53 @@ interface Account { id: string; username: string; host: string; port: number; fo
 interface Message { id: string; from: string; subject: string; date: string; seen: boolean }
 interface Highlight { id: string; category: string; summary: string; priority: string }
 
+function InboxSkeleton({ rows = 10 }: { rows?: number }) {
+  return (
+    <VStack gap={3}>
+      {Array.from({ length: rows }, (_, index) => (
+        <HStack key={index} hAlign="between" vAlign="center" gap={3}>
+          <VStack gap={1}>
+            <Skeleton width={`${72 - (index % 4) * 8}%`} height={14} index={index} />
+            <Skeleton width={`${48 - (index % 3) * 6}%`} height={12} index={index} />
+          </VStack>
+          <Skeleton width={44} height={12} index={index} />
+        </HStack>
+      ))}
+    </VStack>
+  );
+}
+
+function AccountSkeleton() {
+  return (
+    <VStack gap={2}>
+      <Skeleton width="70%" height={14} index={0} />
+      <Skeleton width="55%" height={12} index={1} />
+    </VStack>
+  );
+}
+
+function HighlightSkeleton() {
+  return (
+    <VStack gap={2}>
+      <Skeleton width="90%" height={14} index={0} />
+      <Skeleton width="65%" height={12} index={1} />
+      <Skeleton width="80%" height={14} index={2} />
+      <Skeleton width="50%" height={12} index={3} />
+    </VStack>
+  );
+}
+
 export function EmailPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [accountsReady, setAccountsReady] = useState(false);
   const [selected, setSelected] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [unseen, setUnseen] = useState(0);
   const [page, setPage] = useState(1);
+  const [loadedPage, setLoadedPage] = useState(1);
   const [pages, setPages] = useState(0);
   const [total, setTotal] = useState(0);
+  const [loadingInbox, setLoadingInbox] = useState(false);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
   const [host, setHost] = useState("");
@@ -39,12 +79,19 @@ export function EmailPage() {
     const rows: Account[] = data.accounts || [];
     setAccounts(rows);
     setSelected((current) => rows.some((row) => row.id === current) ? current : rows[0]?.id || "");
+    setAccountsReady(true);
   }, []);
 
-  useEffect(() => { void refreshAccounts().catch(() => setNotice("Could not load email accounts.")); }, [refreshAccounts]);
+  useEffect(() => { void refreshAccounts().catch(() => { setAccountsReady(true); setNotice("Could not load email accounts."); }); }, [refreshAccounts]);
   useEffect(() => {
-    if (!selected) { setMessages([]); return; }
+    if (!selected) {
+      setMessages([]);
+      setLoadedPage(1);
+      setLoadingInbox(false);
+      return;
+    }
     let cancelled = false;
+    setLoadingInbox(true);
     setNotice("");
     setHighlights([]);
     void fetch(`/api/email/inbox?id=${encodeURIComponent(selected)}&page=${page}`)
@@ -56,16 +103,24 @@ export function EmailPage() {
         setUnseen(data.unseen || 0);
         setPages(data.pages || 0);
         setTotal(data.exists || 0);
+        setLoadedPage(typeof data.page === "number" ? data.page : page);
+        setLoadingInbox(false);
       })
-      .catch((error) => { if (!cancelled) { setMessages([]); setNotice(error.message); } });
+      .catch((error) => {
+        if (cancelled) return;
+        setMessages([]);
+        setNotice(error.message);
+        setLoadingInbox(false);
+      });
     return () => { cancelled = true; };
   }, [selected, page]);
 
   async function analyze() {
     setAnalyzing(true);
     setNotice("");
+    setHighlights([]);
     try {
-      const response = await fetch("/api/email/triage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: selected, page }) });
+      const response = await fetch("/api/email/triage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: selected, page: loadedPage }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "AI analysis failed.");
       if (data.status === "complete") { setHighlights(data.highlights || []); return; }
@@ -89,7 +144,7 @@ export function EmailPage() {
     setBusy(false);
     if (!response.ok) { setNotice(data.error || "Could not connect this account."); return; }
     setPassword(""); setAdding(false); setPage(1); setSelected(data.account.id);
-    setNotice(`${data.account.username} added. Loading its inbox.`);
+    setNotice(`${data.account.username} connected.`);
     await refreshAccounts();
   }
 
@@ -99,42 +154,128 @@ export function EmailPage() {
     const response = await fetch(`/api/email/accounts?id=${encodeURIComponent(selected)}`, { method: "DELETE" });
     setBusy(false);
     if (!response.ok) { setNotice("Could not remove this account."); return; }
-    setMessages([]); setPage(1); setSelected(""); setNotice("Email account removed.");
+    setMessages([]); setPage(1); setLoadedPage(1); setSelected(""); setNotice("Email account removed.");
     await refreshAccounts();
   }
 
   const active = accounts.find((account) => account.id === selected);
-  return <VStack gap={4}>
-    <HStack hAlign="between" vAlign="center" wrap="wrap">
-      <VStack gap={1}><Heading level={1}>Email</Heading><Text color="secondary">Connected inboxes and the conversations that need attention.</Text></VStack>
-      <Button label={adding ? "Close" : "Connect email"} variant="primary" onClick={() => setAdding(!adding)} />
-    </HStack>
-    {adding ? <Card><VStack gap={3}>
-      <Heading level={2}>Connect an IMAP inbox</Heading>
-      <Text color="secondary">Use an app password if your email provider requires one. Messages stay on your mail server.</Text>
-      <Grid columns={{ minWidth: 260, max: 2, repeat: "fit" }} gap={3}>
-        <TextInput label="Email address / username" value={username} onChange={setUsername} />
-        <TextInput label="Incoming mail server" value={host} onChange={setHost} />
-        <TextInput label="IMAP port" value={port} onChange={setPort} inputMode="numeric" />
-        <TextInput label="Folder" value={folder} onChange={setFolder} />
-        <TextInput label="Password or app password" value={password} onChange={setPassword} type="password" />
+  const waiting = loadingInbox || (Boolean(selected) && page !== loadedPage);
+
+  return (
+    <VStack gap={4}>
+      <HStack hAlign="between" vAlign="center" wrap="wrap">
+        <VStack gap={1}>
+          <Heading level={1}>Email</Heading>
+          <Text color="secondary">Connected inboxes and the conversations that need attention.</Text>
+        </VStack>
+        <Button label={adding ? "Close" : "Connect email"} variant="primary" onClick={() => setAdding(!adding)} />
+      </HStack>
+
+      {adding ? (
+        <Card>
+          <VStack gap={3}>
+            <Heading level={2}>Connect an IMAP inbox</Heading>
+            <Text color="secondary">Use an app password if your email provider requires one. Messages stay on your mail server.</Text>
+            <Grid columns={{ minWidth: 260, max: 2, repeat: "fit" }} gap={3}>
+              <TextInput label="Email address / username" value={username} onChange={setUsername} />
+              <TextInput label="Incoming mail server" value={host} onChange={setHost} />
+              <TextInput label="IMAP port" value={port} onChange={setPort} inputMode="numeric" />
+              <TextInput label="Folder" value={folder} onChange={setFolder} />
+              <TextInput label="Password or app password" value={password} onChange={setPassword} type="password" />
+            </Grid>
+            <Button label="Add inbox" variant="primary" isLoading={busy} onClick={() => void connect()} />
+          </VStack>
+        </Card>
+      ) : null}
+
+      {notice ? <Text type="supporting">{notice}</Text> : null}
+
+      <Grid columns={{ minWidth: 280, max: 2, repeat: "fit" }} gap={4}>
+        <VStack gap={2}>
+          <Heading level={2}>Accounts</Heading>
+          {!accountsReady ? <AccountSkeleton /> : null}
+          {accountsReady && accounts.length ? (
+            <List>
+              {accounts.map((account) => (
+                <ListItem
+                  key={account.id}
+                  label={account.username}
+                  description={`${account.host} · ${account.folder}`}
+                  isSelected={selected === account.id}
+                  onClick={() => { setPage(1); setSelected(account.id); }}
+                />
+              ))}
+            </List>
+          ) : null}
+          {accountsReady && !accounts.length ? <Text color="secondary">No email connected yet. Add an inbox to begin.</Text> : null}
+          {active ? <Button label="Remove selected account" variant="secondary" isLoading={busy} onClick={() => void disconnect()} /> : null}
+        </VStack>
+
+        <VStack gap={2}>
+          <Heading level={2}>{active ? `${active.username} · Inbox` : "Inbox"}</Heading>
+          {active && !waiting ? <Text color="secondary">{unseen} unread · {total} messages · 10 per page</Text> : null}
+          {active && waiting ? (
+            <HStack gap={2} vAlign="center">
+              <Skeleton width={72} height={12} index={0} />
+              <Skeleton width={96} height={12} index={1} />
+            </HStack>
+          ) : null}
+          {waiting ? <InboxSkeleton /> : null}
+          {!waiting && messages.length ? (
+            <List>
+              {messages.map((message) => (
+                <ListItem
+                  key={message.id}
+                  label={message.subject}
+                  description={`${message.from}${message.seen ? "" : " · Unread"}`}
+                  endContent={message.date ? <Text type="supporting" color="secondary">{ago(message.date)}</Text> : undefined}
+                />
+              ))}
+            </List>
+          ) : null}
+          {!waiting && !messages.length ? (
+            <Text color="secondary">{active ? "No messages to show." : "Select an account to see its inbox."}</Text>
+          ) : null}
+          {active && pages > 1 ? (
+            <HStack gap={2} vAlign="center">
+              <Button label="Previous" variant="secondary" isDisabled={waiting || loadedPage <= 1} onClick={() => setPage(loadedPage - 1)} />
+              <Text type="supporting">Page {loadedPage} of {pages}</Text>
+              <Button label="Next" variant="secondary" isDisabled={waiting || loadedPage >= pages} onClick={() => setPage(loadedPage + 1)} />
+            </HStack>
+          ) : null}
+        </VStack>
       </Grid>
-      <Button label="Add inbox" variant="primary" isDisabled={busy} onClick={() => void connect()} />
-    </VStack></Card> : null}
-    {notice ? <Text type="supporting">{notice}</Text> : null}
-    <Grid columns={{ minWidth: 280, max: 2, repeat: "fit" }} gap={4}>
-      <VStack gap={2}>
-        <Heading level={2}>Accounts</Heading>
-        {accounts.length ? <List>{accounts.map((account) => <ListItem key={account.id} label={account.username} description={`${account.host} · ${account.folder}`} isSelected={selected === account.id} onClick={() => { setPage(1); setSelected(account.id); }} />)}</List> : <Text color="secondary">No email connected yet. Add an inbox to begin.</Text>}
-        {active ? <Button label="Remove selected account" variant="secondary" isDisabled={busy} onClick={() => void disconnect()} /> : null}
-      </VStack>
-      <VStack gap={2}>
-        <Heading level={2}>{active ? `${active.username} · Inbox` : "Inbox"}</Heading>
-        {active ? <Text color="secondary">{unseen} unread · {total} messages · 10 per page</Text> : null}
-        {messages.length ? <List>{messages.map((message) => <ListItem key={message.id} label={message.subject} description={`${message.from}${message.seen ? "" : " · Unread"}`} endContent={message.date ? <Text type="supporting" color="secondary">{ago(message.date)}</Text> : undefined} />)}</List> : <Text color="secondary">{active ? "No messages to show." : "Select an account to see its inbox."}</Text>}
-        {active && pages > 1 ? <HStack gap={2} vAlign="center"><Button label="Previous" variant="secondary" isDisabled={page <= 1} onClick={() => setPage(page - 1)} /><Text type="supporting">Page {page} of {pages}</Text><Button label="Next" variant="secondary" isDisabled={page >= pages} onClick={() => setPage(page + 1)} /></HStack> : null}
-      </VStack>
-    </Grid>
-    <Card><VStack gap={2}><Heading level={2}>AI assistant</Heading><Text color="secondary">Review the 10 messages on this page for booking requests and inquiries. No replies are sent.</Text>{active ? <Button label={analyzing ? "Analyzing…" : "Analyze this page"} variant="primary" isDisabled={analyzing} onClick={() => void analyze()} /> : null}{highlights.length ? <List>{highlights.map((item) => <ListItem key={item.id} label={item.summary} description={`${item.category} · ${item.priority} priority · ${messages.find((message) => message.id === item.id)?.subject || "Email"}`} />)}</List> : <Text color="secondary">{active ? "No highlights for this page yet." : "Connect an inbox to see highlights."}</Text>}</VStack></Card>
-  </VStack>;
+
+      <Card>
+        <VStack gap={2}>
+          <Heading level={2}>AI assistant</Heading>
+          <Text color="secondary">Review the 10 messages on this page for booking requests and inquiries. No replies are sent.</Text>
+          {active ? (
+            <Button
+              label="Analyze this page"
+              variant="primary"
+              isLoading={analyzing}
+              isDisabled={waiting}
+              onClick={() => void analyze()}
+            />
+          ) : null}
+          {analyzing ? <HighlightSkeleton /> : null}
+          {!analyzing && highlights.length ? (
+            <List>
+              {highlights.map((item) => (
+                <ListItem
+                  key={item.id}
+                  label={item.summary}
+                  description={`${item.category} · ${item.priority} priority · ${messages.find((message) => message.id === item.id)?.subject || "Email"}`}
+                />
+              ))}
+            </List>
+          ) : null}
+          {!analyzing && !highlights.length ? (
+            <Text color="secondary">{active ? "No highlights for this page yet." : "Connect an inbox to see highlights."}</Text>
+          ) : null}
+        </VStack>
+      </Card>
+    </VStack>
+  );
 }
