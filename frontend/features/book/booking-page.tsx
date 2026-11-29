@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { hotel } from "@/lib/domain/engine";
 import { money } from "@/lib/domain/format";
 import { minAvailable } from "@/lib/domain/inventory";
-import { dstr, ROOMS } from "@/lib/domain/seed";
+import { dstr } from "@/lib/domain/seed";
 import { useHotel } from "@/lib/store/use-hotel";
 
 export function BookingPage() {
@@ -34,7 +34,7 @@ export function BookingPage() {
 
   const offers =
     searched && checkOut > checkIn
-      ? ROOMS.map(([room, rate]) => {
+      ? data.roomTypes.filter((type) => data.units.some((unit) => unit.type === type.name)).map(({ name: room, rate }) => {
           const nights = Math.max(1, Math.round((+new Date(checkOut) - +new Date(checkIn)) / 86400000));
           return { room, rate, nights, free: minAvailable(data.bookings, data.units, room, checkIn, checkOut) };
         })
@@ -110,6 +110,7 @@ export function BookingPage() {
             {searched && !(checkOut > checkIn) ? (
               <p className="text-muted-foreground">Choose a check-out date after check-in.</p>
             ) : null}
+            {searched && checkOut > checkIn && !offers.length ? <p className="text-muted-foreground">No rooms are available to book yet.</p> : null}
             <ul className="flex flex-col gap-2">
               {offers.map((offer) => (
                 <li key={offer.room}>

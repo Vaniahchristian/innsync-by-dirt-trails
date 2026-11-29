@@ -71,10 +71,11 @@ const DEFAULTS: MailboxConfig = {
 };
 
 function headers(prefer?: string) {
-  if (!supabaseConfig.url || !supabaseConfig.key) throw new Error("Supabase is not configured.");
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseConfig.url || !serviceKey) throw new Error("Server mailbox storage is not configured.");
   return {
-    apikey: supabaseConfig.key,
-    Authorization: "Bearer " + supabaseConfig.key,
+    apikey: serviceKey,
+    Authorization: "Bearer " + serviceKey,
     "Content-Type": "application/json",
     ...(prefer ? { Prefer: prefer } : {}),
   };

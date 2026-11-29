@@ -28,6 +28,7 @@ function emptySnapshot(): HotelSnapshot {
     endpoints: [],
     outbox: [],
     units: [],
+    roomTypes: [],
     connected: Object.fromEntries(PLATFORMS.map((platform) => [platform, platform === "Website" || platform === "Walk-in"])),
     integrations: defaultIntegrationState(),
     mailbox: null,
@@ -83,12 +84,9 @@ export class HotelEngine {
         this.snapshot.live = true;
         await this.refreshIntegrations();
       } catch (error) {
-        this.loadDemo();
         this.snapshot.live = false;
-        this.snapshot.toast = "Supabase unavailable (" + (error instanceof Error ? error.message : "error") + ") – showing demo data";
+        this.snapshot.toast = "Supabase unavailable (" + (error instanceof Error ? error.message : "error") + ")";
       }
-    } else {
-      this.loadDemo();
     }
     this.snapshot.ready = true;
     this.publish();
@@ -109,6 +107,7 @@ export class HotelEngine {
     this.snapshot.endpoints = DEMO_ENDPOINTS.map((endpoint) => ({ ...endpoint, events: [...endpoint.events] }));
     this.snapshot.outbox = [];
     this.snapshot.units = UNITS.map((unit) => ({ ...unit }));
+    this.snapshot.roomTypes = ROOMS.map(([name, rate]) => ({ name, rate }));
     this.snapshot.connected = Object.fromEntries(PLATFORMS.map((platform) => [platform, true]));
     this.snapshot.integrations = defaultIntegrationState();
     this.seenEvents = new Set();
@@ -125,13 +124,14 @@ export class HotelEngine {
       return response.json();
     };
     const optional = (path: string) => get(path).catch(() => []);
-    const [bookings, messages, activity, endpoints, outbox, units, payments, syncs, channelInventory, engines] = await Promise.all([
+    const [bookings, messages, activity, endpoints, outbox, units, roomTypes, payments, syncs, channelInventory, engines] = await Promise.all([
       get("bookings?select=*&order=created_at.desc"),
       get("messages?select=*&order=received_at.desc"),
       get("activity?select=*&order=created_at.desc&limit=200"),
       optional("endpoints?select=id,key,name,url,events,active"),
       optional("outbox?select=*&order=created_at.desc&limit=100"),
       optional("room_units?select=*"),
+      get("room_types?select=name,rate"),
       optional("payments?select=*"),
       optional("sync_jobs?select=*&order=created_at.desc&limit=60"),
       optional("channel_inventory?select=*"),
@@ -146,8 +146,8 @@ export class HotelEngine {
     this.snapshot.syncs = syncs;
     this.snapshot.channelInventory = channelInventory;
     this.snapshot.engines = engines;
-    if (units.length) this.snapshot.units = units.map((unit: { id: string; room_type: string }) => ({ id: unit.id, type: unit.room_type }));
-    else if (!this.snapshot.units.length) this.snapshot.units = UNITS.map((unit) => ({ ...unit }));
+    this.snapshot.units = units.map((unit: { id: string; room_type: string }) => ({ id: unit.id, type: unit.room_type }));
+    this.snapshot.roomTypes = roomTypes;
   }
 
   private headers() {
@@ -266,7 +266,7 @@ export class HotelEngine {
       this.publish();
       return { ok: false as const, reason: "no_availability" };
     }
-    const rate = (ROOMS.find((room) => room[0] === input.room) || [0, 0])[1];
+    const rate = this.snapshot.roomTypes.find((type) => type.name === input.room)?.rate || 0;
     const nights = nightsBetween(input.check_in, input.check_out);
     const booking: Booking = {
       id: input.id || PFX[input.platform] + "-" + (3000 + ++this.bookingSeq),

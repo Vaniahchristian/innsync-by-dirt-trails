@@ -23,7 +23,7 @@ import {
 import { hotel } from "@/lib/domain/engine";
 import { formatDay, money } from "@/lib/domain/format";
 import { availableOn, freeUnit, minAvailable, unitsOf } from "@/lib/domain/inventory";
-import { dadd, dstr, ROOMS } from "@/lib/domain/seed";
+import { dadd, dstr } from "@/lib/domain/seed";
 import { useHotel } from "@/lib/store/use-hotel";
 
 const PAYMENTS = ["Cash", "Mobile Money", "Card", "Pay later"];
@@ -32,7 +32,7 @@ export function RoomsPage() {
   const data = useHotel();
   const today = dstr(Date.now());
   const [guest, setGuest] = useState("");
-  const [room, setRoom] = useState("Classic Room");
+  const [room, setRoom] = useState("");
   const [checkIn, setCheckIn] = useState(today);
   const [nights, setNights] = useState("1");
   const [guests, setGuests] = useState("1");
@@ -45,23 +45,27 @@ export function RoomsPage() {
   const checkOut = dadd(checkIn || today, stayNights);
   const days = Array.from({ length: 14 }, (_, index) => dadd(today, index));
   type GridRow = { id: string; type: string } & Record<string, string>;
-  const gridRows: GridRow[] = ROOMS.map(([type]) => ({
+  const roomTypes = data.roomTypes.filter((type) => data.units.some((unit) => unit.type === type.name));
+  const selectedRoom = roomTypes.some((type) => type.name === room) ? room : roomTypes[0]?.name || "";
+  const gridRows: GridRow[] = roomTypes.map(({ name: type }) => ({
     id: type,
     type,
     ...Object.fromEntries(days.map((day) => [day, String(Math.max(0, availableOn(data.bookings, data.units, type, day)))])),
   }));
 
   function check() {
-    const unit = freeUnit(data.bookings, data.units, room, checkIn, checkOut);
-    const free = minAvailable(data.bookings, data.units, room, checkIn, checkOut);
+    if (!selectedRoom) return;
+    const unit = freeUnit(data.bookings, data.units, selectedRoom, checkIn, checkOut);
+    const free = minAvailable(data.bookings, data.units, selectedRoom, checkIn, checkOut);
     setNote(
       unit
-        ? `${free} ${room} room(s) free for those dates. This booking would get ${unit.id}.`
-        : `No ${room} is free for those dates. Try another room type or date.`,
+        ? `${free} ${selectedRoom} room(s) free for those dates. This booking would get ${unit.id}.`
+        : `No ${selectedRoom} is free for those dates. Try another room type or date.`,
     );
   }
 
   async function book() {
+    if (!selectedRoom) return;
     if (!guest.trim()) {
       hotel().notify("Enter the guest name first.");
       return;
@@ -74,7 +78,7 @@ export function RoomsPage() {
     const result = await hotel().createBooking({
       platform: "Walk-in",
       guest: guest.trim(),
-      room,
+      room: selectedRoom,
       check_in: checkIn,
       check_out: checkOut,
       guests: Math.max(1, Number(guests) || 1),
@@ -84,7 +88,7 @@ export function RoomsPage() {
       eta: "Walk-in",
     });
     if (result.ok) {
-      setNote(`Booked ${result.booking.id}: ${room}, room ${result.booking.room_unit}. Every other channel is being updated automatically.`);
+      setNote(`Booked ${result.booking.id}: ${selectedRoom}, room ${result.booking.room_unit}. Every other channel is being updated automatically.`);
       hotel().notify("Walk-in booked: " + result.booking.room_unit);
       setGuest("");
       return;
@@ -107,8 +111,8 @@ export function RoomsPage() {
         Every booking, from a platform, your website or the front desk, is checked against the same list of rooms. If none is free, the request is rejected.
       </p>
 
-      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(240px,1fr))]">
-        {ROOMS.map(([type, rate]) => {
+      {roomTypes.length ? <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(240px,1fr))]">
+        {roomTypes.map(({ name: type, rate }) => {
           const units = unitsOf(data.units, type);
           const free = Math.max(0, availableOn(data.bookings, data.units, type, today));
           const held = units.filter((unit) =>
@@ -130,9 +134,9 @@ export function RoomsPage() {
             </Card>
           );
         })}
-      </div>
+      </div> : <Card><CardContent className="pt-5 text-sm text-muted-foreground">No rooms are configured yet. Add room types and room units to your inventory to see availability here.</CardContent></Card>}
 
-      <Card>
+      {roomTypes.length ? <Card>
         <CardHeader>
           <CardTitle>Free rooms, next 14 days</CardTitle>
         </CardHeader>
@@ -162,9 +166,9 @@ export function RoomsPage() {
             </TableBody>
           </Table>
         </CardContent>
-      </Card>
+      </Card> : null}
 
-      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
+      {roomTypes.length ? <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
         <Card>
           <CardHeader>
             <CardTitle>Walk-in or manual booking</CardTitle>
@@ -176,14 +180,14 @@ export function RoomsPage() {
             </Field>
             <Field>
               <FieldLabel>Room type</FieldLabel>
-              <Select value={room} onValueChange={(value) => value && setRoom(value)}>
+              <Select value={selectedRoom} onValueChange={(value) => value && setRoom(value)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {ROOMS.map((item) => (
-                    <SelectItem key={item[0]} value={item[0]}>
-                      {item[0]}
+                  {roomTypes.map((item) => (
+                    <SelectItem key={item.name} value={item.name}>
+                      {item.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -273,7 +277,7 @@ export function RoomsPage() {
             </p>
           </CardContent>
         </Card>
-      </div>
+      </div> : null}
     </div>
   );
 }

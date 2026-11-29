@@ -204,6 +204,7 @@ export interface HotelSnapshot {
   endpoints: Endpoint[];
   outbox: OutboxItem[];
   units: RoomUnit[];
+  roomTypes: RoomType[];
   connected: Record<string, boolean>;
   integrations: Record<string, string>;
   mailbox: { username: string; host: string } | null;

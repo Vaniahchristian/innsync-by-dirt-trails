@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
+import { EmailBriefing } from "@/components/email-briefing";
 import { ago } from "@/lib/domain/format";
 
 interface Account { id: string; username: string; host: string; port: number; folder: string; passwordSet: boolean; authType?: string }
@@ -97,6 +99,7 @@ export function EmailPage() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [inboxError, setInboxError] = useState<string | null>(null);
+  const [signInRequired, setSignInRequired] = useState(false);
 
   function announce(next: Feedback) {
     setFeedback(next);
@@ -108,6 +111,13 @@ export function EmailPage() {
 
   const refreshAccounts = useCallback(async () => {
     const response = await fetch("/api/email/accounts");
+    if (response.status === 401) {
+      setSignInRequired(true);
+      setAccountsReady(true);
+      return;
+    }
+    if (!response.ok) throw new Error("Could not load accounts.");
+    setSignInRequired(false);
     const data = await response.json();
     const rows: Account[] = data.accounts || [];
     setAccounts(rows);
@@ -146,6 +156,15 @@ export function EmailPage() {
     }
     router.replace("/email");
   }, [searchParams, refreshAccounts, router]);
+
+  useEffect(() => {
+    const account = searchParams.get("account");
+    const requestedPage = Number(searchParams.get("page"));
+    if (account && accounts.some((item) => item.id === account)) {
+      setSelected(account);
+      setPage(Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1);
+    }
+  }, [accounts, searchParams]);
 
   useEffect(() => {
     if (!selected) {
@@ -336,6 +355,10 @@ export function EmailPage() {
 
       {feedback ? <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback(null)} /> : null}
 
+      {signInRequired ? <Alert variant="info"><AlertTitle>Staff sign-in required</AlertTitle><AlertDescription><Link href="/sign-in" className="underline">Sign in</Link> to view connected inboxes and email highlights.</AlertDescription></Alert> : null}
+
+      <EmailBriefing />
+
       {adding ? (
         <Card>
           <CardContent className="flex flex-col gap-3 pt-5">
@@ -455,7 +478,7 @@ export function EmailPage() {
           {!waiting && !inboxError && messages.length ? (
             <div className="divide-y rounded-xl border bg-card">
               {messages.map((message) => (
-                <div key={message.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+                <div key={message.id} className={cn("flex items-start justify-between gap-3 px-4 py-3 text-sm", searchParams.get("message") === message.id && "bg-accent")}>
                   <div className="min-w-0">
                     <p className={cn("truncate font-medium", !message.seen && "font-semibold")}>{message.subject}</p>
                     <p className="text-xs text-muted-foreground">

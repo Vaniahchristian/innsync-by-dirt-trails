@@ -23,10 +23,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { EmailBriefing } from "@/components/email-briefing";
 import { cn } from "@/lib/utils";
 import { ago, greeting, money, sumAmounts } from "@/lib/domain/format";
 import { availableOn, occupancy } from "@/lib/domain/inventory";
-import { dstr, ROOMS } from "@/lib/domain/seed";
+import { dstr } from "@/lib/domain/seed";
 import { PLATFORMS } from "@/lib/domain/types";
 import { useHotel } from "@/lib/store/use-hotel";
 
@@ -49,7 +50,8 @@ export function DashboardPage() {
     return time >= start.getTime() - 86400000 && time < start.getTime();
   }).length;
   const open = hotel.messages.filter((message) => message.status === "open" && matches(message.platform));
-  const rooms = occupancy(hotel.bookings, hotel.units, today, ROOMS.map((room) => room[0]));
+  const roomNames = [...new Set(hotel.units.map((unit) => unit.type))];
+  const rooms = occupancy(hotel.bookings, hotel.units, today, roomNames);
   const week = hotel.bookings.filter((booking) => +new Date(booking.created_at) >= Date.now() - 7 * 86400000 && booking.status !== "Cancelled");
   const nights = week.reduce((sum, booking) => sum + Math.max(1, Math.round((+new Date(booking.check_out) - +new Date(booking.check_in)) / 86400000)), 0);
   const upcoming = hotel.bookings.filter((booking) => booking.status === "Confirmed" && booking.check_in === today && matches(booking.platform));
@@ -115,6 +117,8 @@ export function DashboardPage() {
         />
       </div>
 
+      <EmailBriefing />
+
       <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
         <Card>
           <CardHeader>
@@ -122,7 +126,7 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">
-              {rooms.free} of {rooms.total} rooms available tonight
+              {rooms.total ? `${rooms.free} of ${rooms.total} rooms available tonight` : "No rooms configured yet"}
             </p>
             <div className="flex flex-col gap-2">
               <div className="flex justify-between text-sm">
@@ -141,7 +145,7 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="divide-y rounded-lg border">
-              {ROOMS.map(([name]) => {
+              {roomNames.map((name) => {
                 const free = Math.max(0, availableOn(hotel.bookings, hotel.units, name, today));
                 return (
                   <Link
@@ -157,6 +161,7 @@ export function DashboardPage() {
                   </Link>
                 );
               })}
+              {!roomNames.length ? <p className="px-4 py-3 text-sm text-muted-foreground">No rooms configured yet.</p> : null}
             </div>
           </CardContent>
         </Card>

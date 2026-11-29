@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AssistantPanel } from "@/components/assistant-panel";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { NAV } from "@/lib/domain/constants";
@@ -81,7 +82,10 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
               </SheetContent>
             </Sheet>
             <div className="text-sm font-semibold tracking-tight">InnSync</div>
+            <div className="ml-auto"><AssistantPanel /></div>
           </header>
+
+          <div className="hidden justify-end border-b border-border bg-background px-8 py-3 lg:flex"><AssistantPanel /></div>
 
           <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
         </div>

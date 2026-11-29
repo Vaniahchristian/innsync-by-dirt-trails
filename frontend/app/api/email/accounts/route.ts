@@ -1,12 +1,15 @@
 import { verifyImapLogin } from "@/lib/integrations/imap";
 import { addMailbox, listMailboxes, mailboxById, removeMailbox } from "@/lib/integrations/mailbox-store";
 import { NextResponse } from "next/server";
+import { staffSession } from "@/lib/auth/staff";
 
 export async function GET() {
+  if (!await staffSession()) return NextResponse.json({ error: "Staff sign-in required." }, { status: 401 });
   return NextResponse.json({ accounts: await listMailboxes() });
 }
 
 export async function POST(request: Request) {
+  if (!await staffSession()) return NextResponse.json({ error: "Staff sign-in required." }, { status: 401 });
   const body = await request.json().catch(() => null);
   const host = String(body?.host || "").trim();
   const username = String(body?.username || "").trim();
@@ -31,6 +34,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  if (!await staffSession()) return NextResponse.json({ error: "Staff sign-in required." }, { status: 401 });
   const id = new URL(request.url).searchParams.get("id") || "";
   if (!id || !await mailboxById(id)) return NextResponse.json({ error: "Account not found." }, { status: 404 });
   await removeMailbox(id);

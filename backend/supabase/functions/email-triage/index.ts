@@ -23,7 +23,25 @@ Deno.serve(async (request) => {
   const db = createClient(url, serviceKey, { auth: { persistSession: false } });
 
   if (request.method === "GET") {
-    const id = new URL(request.url).searchParams.get("id") || "";
+    const params = new URL(request.url).searchParams;
+    if (params.get("recent") === "1") {
+      const { data, error } = await db.from("email_ai_jobs")
+        .select("account_id,page,highlights,completed_at")
+        .eq("status", "complete").not("account_id", "is", null)
+        .order("completed_at", { ascending: false }).limit(30);
+      if (error) return json({ error: "Could not load briefing." }, 500);
+      const seen = new Set<string>();
+      const highlights = (data || []).flatMap((job) => (job.highlights || []).map((item: Record<string, unknown>) => ({
+        ...item, accountId: job.account_id, page: job.page, analyzedAt: job.completed_at,
+      }))).filter((item) => {
+        const key = `${item.accountId}:${item.id}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).slice(0, 12);
+      return json({ highlights });
+    }
+    const id = params.get("id") || "";
     if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "Invalid job ID" }, 400);
     const { data, error } = await db.from("email_ai_jobs").select("id,status,highlights,error").eq("id", id).maybeSingle();
     if (error) return json({ error: "Could not read analysis." }, 500);
@@ -33,8 +51,16 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
   const body = await request.json().catch(() => null);
   if (!validEmails(body?.emails)) return json({ error: "Expected up to 10 email messages." }, 400);
+  const accountId = typeof body.accountId === "string" && /^[0-9a-f]{24}$/i.test(body.accountId) ? body.accountId : null;
+  const page = Math.max(1, Math.min(10000, Number(body.page) || 1));
+  const { data: recent } = accountId ? await db.from("email_ai_jobs")
+    .select("id,status,highlights")
+    .eq("account_id", accountId).eq("page", page)
+    .gte("created_at", new Date(Date.now() - 30 * 60 * 1000).toISOString())
+    .order("created_at", { ascending: false }).limit(1).maybeSingle() : { data: null };
+  if (recent && recent.status !== "failed") return json(recent, recent.status === "pending" ? 202 : 200);
   const emails: Email[] = body.emails;
-  const { data, error } = await db.from("email_ai_jobs").insert({}).select("id").single();
+  const { data, error } = await db.from("email_ai_jobs").insert({ account_id: accountId, page }).select("id").single();
   if (error || !data) return json({ error: "Could not start analysis." }, 500);
 
   EdgeRuntime.waitUntil((async () => {

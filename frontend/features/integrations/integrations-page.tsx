@@ -31,6 +31,7 @@ export function IntegrationsPage() {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [method, setMethod] = useState("widget");
+  const [emailCount, setEmailCount] = useState<number | null>(null);
 
   useEffect(() => {
     if (requested) setFilter(requested);
@@ -38,6 +39,10 @@ export function IntegrationsPage() {
 
   useEffect(() => {
     void hotel().refreshIntegrations();
+    void fetch("/api/email/accounts")
+      .then((response) => response.json())
+      .then((result) => setEmailCount(Array.isArray(result.accounts) ? result.accounts.length : 0))
+      .catch(() => setEmailCount(null));
   }, []);
 
   if (!data.ready) return <p className="text-muted-foreground">Loading accounts…</p>;
@@ -72,25 +77,27 @@ export function IntegrationsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Accounts and integrations</h1>
         <p className="mt-1 text-muted-foreground">
-          Connect booking channels and see their status in one place. Repull handles supported OTAs; email and direct connections cover the rest.
+          Connect supported booking channels through Repull and manage the inboxes that receive reservation emails.
         </p>
       </div>
       <ul className="divide-y rounded-md border">
         {INTEGRATIONS.map((account) => {
-          const current = ((data.integrations && data.integrations[account.id]) || account.status) as IntegrationStatus;
+          const current = (account.id === "email" && emailCount !== null
+            ? (emailCount > 0 ? "connected" : "disconnected")
+            : ((data.integrations && data.integrations[account.id]) || account.status)) as IntegrationStatus;
           return (
             <li key={account.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{account.name}</div>
                 <p className="text-sm text-muted-foreground">
-                  {account.id === "email" && data.mailbox
-                    ? `${data.mailbox.username} · ${data.mailbox.host}`
+                  {account.id === "email" && emailCount !== null
+                    ? `${emailCount} connected ${emailCount === 1 ? "inbox" : "inboxes"} · ${account.summary}`
                     : `${pathLabel(account.path)} · ${account.summary}`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={statusLabel(current)} />
-                {account.builtIn || account.path === "dedicated" ? null : account.path === "email" ? (
+                {account.builtIn ? null : account.path === "email" ? (
                   <Button size="sm" variant="secondary" asChild>
                     <Link href="/email">{current === "disconnected" ? "Set up" : "Inbox"}</Link>
                   </Button>
