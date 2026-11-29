@@ -1,12 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Card } from "@astryxdesign/core/Card";
-import { Grid } from "@astryxdesign/core/Grid";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Heading, Text } from "@astryxdesign/core/Text";
-import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { Selector } from "@astryxdesign/core/Selector";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Progress } from "@/components/ui/progress";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { money } from "@/lib/domain/format";
 import { sourceReport } from "@/lib/domain/reports";
 import { PLATFORMS } from "@/lib/domain/types";
@@ -15,46 +13,70 @@ import { useHotel } from "@/lib/store/use-hotel";
 export function ReportsPage() {
   const data = useHotel();
   const [days, setDays] = useState("7");
-  if (!data.ready) return <Text color="secondary">Loading reports…</Text>;
+  if (!data.ready) return <p className="text-muted-foreground">Loading reports…</p>;
   const report = sourceReport(data.bookings, [...PLATFORMS], Number(days));
   const peak = Math.max(1, ...Object.values(report.byPlatform));
   const urgent = data.messages.filter((message) => message.kind === "u" && message.status === "open").length;
 
   return (
-    <VStack gap={4}>
-      <Heading level={1}>Reports</Heading>
-      <Selector label="Range" size="sm" presentation="adaptive" value={days} options={[{ value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }]} onChange={(value) => setDays(value || "7")} />
-      <Grid columns={{ minWidth: 320, max: 2, repeat: "fit" }} gap={4}>
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl font-semibold tracking-tight">Reports</h1>
+      <Field className="max-w-xs">
+        <FieldLabel>Range</FieldLabel>
+        <Select value={days} onValueChange={(value) => setDays(value || "7")}>
+          <SelectTrigger size="sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="7">Last 7 days</SelectItem>
+            <SelectItem value="30">Last 30 days</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
         <Card>
-          <VStack gap={3}>
-            <Heading level={2}>Reservations by source</Heading>
-            {PLATFORMS.map((name) => (
-              <ProgressBar key={name} label={name} value={report.byPlatform[name] || 0} max={peak} hasValueLabel formatValueLabel={(value) => String(value)} />
-            ))}
-          </VStack>
+          <CardHeader>
+            <CardTitle className="text-lg">Reservations by source</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            {PLATFORMS.map((name) => {
+              const count = report.byPlatform[name] || 0;
+              return (
+                <div key={name} className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span>{name}</span>
+                    <span className="font-medium tabular-nums">{count}</span>
+                  </div>
+                  <Progress value={(count / peak) * 100} />
+                </div>
+              );
+            })}
+          </CardContent>
         </Card>
         <Card>
-          <VStack gap={2}>
-            <Heading level={2}>Key metrics</Heading>
+          <CardHeader>
+            <CardTitle className="text-lg">Key metrics</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
             <Fact label="Reservations received" value={String(report.rows.length)} />
             <Fact label="Cancellation rate" value={`${report.rows.length ? Math.round((report.cancelled / report.rows.length) * 100) : 0}%`} />
             <Fact label="Gross booking value" value={money(report.gross)} />
             <Fact label="Marked as paid" value={money(report.paid)} />
             <Fact label="Not yet paid" value={money(report.gross - report.paid)} />
             <Fact label="Open urgent messages" value={String(urgent)} />
-            <Text type="supporting" color="secondary">Booking value is not revenue received. Actual revenue needs real payment and payout data.</Text>
-          </VStack>
+            <p className="text-xs text-muted-foreground">Booking value is not revenue received. Actual revenue needs real payment and payout data.</p>
+          </CardContent>
         </Card>
-      </Grid>
-    </VStack>
+      </div>
+    </div>
   );
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <HStack hAlign="between">
-      <Text color="secondary">{label}</Text>
-      <Text weight="semibold">{value}</Text>
-    </HStack>
+    <div className="flex items-center justify-between gap-4 text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-semibold tabular-nums">{value}</span>
+    </div>
   );
 }

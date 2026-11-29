@@ -1,20 +1,20 @@
-import { Badge } from "@astryxdesign/core/Badge";
+import { Badge } from "@/components/ui/badge";
 
 const VARIANT = {
   Confirmed: "success",
   "Checked In": "info",
-  "Checked Out": "neutral",
-  Cancelled: "error",
+  "Checked Out": "secondary",
+  Cancelled: "destructive",
   Pending: "warning",
   received: "success",
   pending: "warning",
-  refunded: "error",
+  refunded: "destructive",
   delivered: "success",
   retrying: "warning",
-  failed: "error",
+  failed: "destructive",
   Connected: "success",
   "Email connected": "info",
-  "Not connected": "neutral",
+  "Not connected": "secondary",
   normalized: "success",
   duplicate: "warning",
   done: "success",
@@ -23,6 +23,6 @@ const VARIANT = {
 } as const;
 
 export function StatusBadge({ status }: { status: string }) {
-  const variant = VARIANT[status as keyof typeof VARIANT] ?? "neutral";
-  return <Badge label={status === "pending" ? "expected" : status} variant={variant} />;
+  const variant = VARIANT[status as keyof typeof VARIANT] ?? "secondary";
+  return <Badge variant={variant}>{status === "pending" ? "expected" : status}</Badge>;
 }

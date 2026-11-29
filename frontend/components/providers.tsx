@@ -1,31 +1,33 @@
 "use client";
 
 import { useEffect } from "react";
-import NextLink from "next/link";
-import { LinkProvider } from "@astryxdesign/core/Link";
-import { Theme } from "@astryxdesign/core/theme";
-import { useToast } from "@astryxdesign/core/Toast";
+import { toast, Toaster } from "@/components/ui/sonner";
 import { hotel } from "@/lib/domain/engine";
 import { useHotel } from "@/lib/store/use-hotel";
-import { defaultThemeSlug, themes } from "@/astryx-themes";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const data = useHotel();
-  const showToast = useToast();
-  const mode = data.theme === "auto" ? "system" : data.theme;
 
   useEffect(() => {
     hotel().start();
   }, []);
 
   useEffect(() => {
+    const root = document.documentElement;
+    if (data.theme === "dark") root.classList.add("dark");
+    else if (data.theme === "light") root.classList.remove("dark");
+    else root.classList.toggle("dark", window.matchMedia("(prefers-color-scheme: dark)").matches);
+  }, [data.theme]);
+
+  useEffect(() => {
     if (!data.toast) return;
-    showToast({ body: data.toast, uniqueID: data.toast });
-  }, [data.toast, showToast]);
+    toast(data.toast);
+  }, [data.toast]);
 
   return (
-    <Theme theme={themes[defaultThemeSlug]} mode={mode}>
-      <LinkProvider component={NextLink}>{children}</LinkProvider>
-    </Theme>
+    <>
+      {children}
+      <Toaster />
+    </>
   );
 }

@@ -1,17 +1,20 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import NextLink from "next/link";
-import { Link } from "@astryxdesign/core/Link";
-import { Heading, Text } from "@astryxdesign/core/Text";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { Table } from "@astryxdesign/core/Table";
-import type { TableColumn } from "@astryxdesign/core/Table";
-import { VStack } from "@astryxdesign/core/Layout";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useHotel } from "@/lib/store/use-hotel";
 
 interface GuestRow {
-  [key: string]: unknown;
   id: string;
   guest: string;
   latest: string;
@@ -23,7 +26,7 @@ interface GuestRow {
 export function GuestsPage() {
   const data = useHotel();
   const [query, setQuery] = useState("");
-  const rows = useMemo(() => {
+  const rows = useMemo((): GuestRow[] => {
     return [...new Set(data.bookings.map((booking) => booking.guest))]
       .filter((guest) => guest.toLowerCase().includes(query.toLowerCase()))
       .sort()
@@ -33,21 +36,40 @@ export function GuestsPage() {
       });
   }, [data.bookings, query]);
 
-  if (!data.ready) return <Text color="secondary">Loading guests…</Text>;
-
-  const columns: TableColumn<GuestRow>[] = [
-    { key: "guest", header: "Guest" },
-    { key: "latest", header: "Latest booking", renderCell: (row) => <Link as={NextLink} href={`/bookings?ref=${row.ref}`}>{row.latest}</Link> },
-    { key: "source", header: "Source" },
-    { key: "stays", header: "Stays" },
-  ];
+  if (!data.ready) return <p className="text-sm text-muted-foreground">Loading guests…</p>;
 
   return (
-    <VStack gap={4}>
-      <Heading level={1}>Guests</Heading>
-      <TextInput label="Search guests" value={query} onChange={setQuery} placeholder="Name" />
-      <Table data={rows} columns={columns} idKey="id" density="compact" hasHover />
-      {rows.length === 0 ? <Text color="secondary">No guests found.</Text> : null}
-    </VStack>
+    <div className="flex flex-col gap-4">
+      <h1 className="text-2xl font-semibold tracking-tight">Guests</h1>
+      <Field className="max-w-sm">
+        <FieldLabel>Search guests</FieldLabel>
+        <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name" />
+      </Field>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Guest</TableHead>
+            <TableHead>Latest booking</TableHead>
+            <TableHead>Source</TableHead>
+            <TableHead>Stays</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.id}>
+              <TableCell>{row.guest}</TableCell>
+              <TableCell>
+                <Link href={`/bookings?ref=${row.ref}`} className="text-primary underline-offset-4 hover:underline">
+                  {row.latest}
+                </Link>
+              </TableCell>
+              <TableCell>{row.source}</TableCell>
+              <TableCell>{row.stays}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {rows.length === 0 ? <p className="text-sm text-muted-foreground">No guests found.</p> : null}
+    </div>
   );
 }

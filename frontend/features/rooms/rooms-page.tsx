@@ -1,16 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
-import { DateInput } from "@astryxdesign/core/DateInput";
-import { Grid } from "@astryxdesign/core/Grid";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Heading, Text } from "@astryxdesign/core/Text";
-import { Selector } from "@astryxdesign/core/Selector";
-import { Table } from "@astryxdesign/core/Table";
-import type { TableColumn } from "@astryxdesign/core/Table";
-import { TextInput } from "@astryxdesign/core/TextInput";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { hotel } from "@/lib/domain/engine";
 import { formatDay, money } from "@/lib/domain/format";
 import { availableOn, freeUnit, minAvailable, unitsOf } from "@/lib/domain/inventory";
@@ -30,25 +39,26 @@ export function RoomsPage() {
   const [pay, setPay] = useState("Cash");
   const [note, setNote] = useState("");
 
-  if (!data.ready) return <Text color="secondary">Loading rooms…</Text>;
+  if (!data.ready) return <p className="text-sm text-muted-foreground">Loading rooms…</p>;
 
   const stayNights = Math.max(1, Math.min(30, Number(nights) || 1));
   const checkOut = dadd(checkIn || today, stayNights);
   const days = Array.from({ length: 14 }, (_, index) => dadd(today, index));
-  const gridRows = ROOMS.map(([type]) => ({
+  type GridRow = { id: string; type: string } & Record<string, string>;
+  const gridRows: GridRow[] = ROOMS.map(([type]) => ({
     id: type,
     type,
     ...Object.fromEntries(days.map((day) => [day, String(Math.max(0, availableOn(data.bookings, data.units, type, day)))])),
   }));
-  const gridColumns: TableColumn<(typeof gridRows)[number]>[] = [
-    { key: "type", header: "Room type" },
-    ...days.map((day) => ({ key: day, header: `${day.slice(8)}/${day.slice(5, 7)}` })),
-  ];
 
   function check() {
     const unit = freeUnit(data.bookings, data.units, room, checkIn, checkOut);
     const free = minAvailable(data.bookings, data.units, room, checkIn, checkOut);
-    setNote(unit ? `${free} ${room} room(s) free for those dates. This booking would get ${unit.id}.` : `No ${room} is free for those dates. Try another room type or date.`);
+    setNote(
+      unit
+        ? `${free} ${room} room(s) free for those dates. This booking would get ${unit.id}.`
+        : `No ${room} is free for those dates. Try another room type or date.`,
+    );
   }
 
   async function book() {
@@ -83,77 +93,187 @@ export function RoomsPage() {
     hotel().notify("No room free. Double booking prevented.");
   }
 
+  const drillRows =
+    data.drill?.rows.map((row, index) => ({
+      id: String(index),
+      channel: row.channel,
+      result: row.ok ? `Booked ${row.id} · room ${row.unit}` : "Rejected, no room free",
+    })) ?? [];
+
   return (
-    <VStack gap={4}>
-      <Heading level={1}>Rooms and availability</Heading>
-      <Text color="secondary">Every booking, from a platform, your website or the front desk, is checked against the same list of rooms. If none is free, the request is rejected.</Text>
-      <Grid columns={{ minWidth: 240, max: 4, repeat: "fit" }} gap={4}>
+    <div className="flex flex-col gap-4">
+      <h1 className="text-2xl font-semibold tracking-tight">Rooms and availability</h1>
+      <p className="text-sm text-muted-foreground">
+        Every booking, from a platform, your website or the front desk, is checked against the same list of rooms. If none is free, the request is rejected.
+      </p>
+
+      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(240px,1fr))]">
         {ROOMS.map(([type, rate]) => {
           const units = unitsOf(data.units, type);
           const free = Math.max(0, availableOn(data.bookings, data.units, type, today));
-          const held = units.filter((unit) => data.bookings.some((booking) => booking.status !== "Cancelled" && booking.room_unit === unit.id && today >= booking.check_in && today < booking.check_out)).length;
+          const held = units.filter((unit) =>
+            data.bookings.some(
+              (booking) =>
+                booking.status !== "Cancelled" && booking.room_unit === unit.id && today >= booking.check_in && today < booking.check_out,
+            ),
+          ).length;
           return (
             <Card key={type}>
-              <VStack gap={1}>
-                <Heading level={3}>{type}</Heading>
-                <Text color="secondary">{money(rate)} per night · {units.length} rooms</Text>
-                <Text weight="semibold">{free} free tonight</Text>
-                <Text type="supporting" color="secondary">{held} held by a channel tonight</Text>
-              </VStack>
+              <CardContent className="flex flex-col gap-1 pt-5">
+                <h3 className="text-base font-semibold">{type}</h3>
+                <p className="text-sm text-muted-foreground">
+                  {money(rate)} per night · {units.length} rooms
+                </p>
+                <p className="font-semibold">{free} free tonight</p>
+                <p className="text-xs text-muted-foreground">{held} held by a channel tonight</p>
+              </CardContent>
             </Card>
           );
         })}
-      </Grid>
+      </div>
+
       <Card>
-        <VStack gap={3}>
-          <Heading level={2}>Free rooms, next 14 days</Heading>
-          <Table data={gridRows} columns={gridColumns} idKey="id" density="compact" />
-        </VStack>
+        <CardHeader>
+          <CardTitle>Free rooms, next 14 days</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Room type</TableHead>
+                {days.map((day) => (
+                  <TableHead key={day} className="text-right">
+                    {day.slice(8)}/{day.slice(5, 7)}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {gridRows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell className="font-medium">{row.type}</TableCell>
+                  {days.map((day) => (
+                    <TableCell key={day} className="text-right tabular-nums">
+                      {row[day]}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
       </Card>
-      <Grid columns={{ minWidth: 320, max: 2, repeat: "fit" }} gap={4}>
+
+      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
         <Card>
-          <VStack gap={3}>
-            <Heading level={2}>Walk-in or manual booking</Heading>
-            <TextInput label="Guest name" value={guest} onChange={setGuest} />
-            <Selector label="Room type" value={room} options={ROOMS.map((item) => item[0])} onChange={(value) => { if (value) setRoom(value); }} />
-            <DateInput label="Check-in" value={checkIn as never} onChange={(value) => setCheckIn(value || today)} />
-            <TextInput label="Nights" value={nights} onChange={setNights} inputMode="numeric" />
-            <TextInput label="Guests" value={guests} onChange={setGuests} inputMode="numeric" />
-            <Selector label="Payment" value={pay} options={PAYMENTS} onChange={(value) => { if (value) setPay(value); }} />
-            <HStack gap={2}>
-              <Button label="Check availability" variant="secondary" onClick={check} />
-              <Button label="Create booking" variant="primary" onClick={() => void book()} />
-            </HStack>
-            {note ? <Text>{note}</Text> : null}
-            <Text type="supporting" color="secondary">A walk-in uses the same availability check as every other channel.</Text>
-          </VStack>
+          <CardHeader>
+            <CardTitle>Walk-in or manual booking</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <Field>
+              <FieldLabel>Guest name</FieldLabel>
+              <Input value={guest} onChange={(event) => setGuest(event.target.value)} />
+            </Field>
+            <Field>
+              <FieldLabel>Room type</FieldLabel>
+              <Select value={room} onValueChange={(value) => value && setRoom(value)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ROOMS.map((item) => (
+                    <SelectItem key={item[0]} value={item[0]}>
+                      {item[0]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel>Check-in</FieldLabel>
+              <Input type="date" value={checkIn} onChange={(event) => setCheckIn(event.target.value || today)} />
+            </Field>
+            <Field>
+              <FieldLabel>Nights</FieldLabel>
+              <Input value={nights} onChange={(event) => setNights(event.target.value)} inputMode="numeric" />
+            </Field>
+            <Field>
+              <FieldLabel>Guests</FieldLabel>
+              <Input value={guests} onChange={(event) => setGuests(event.target.value)} inputMode="numeric" />
+            </Field>
+            <Field>
+              <FieldLabel>Payment</FieldLabel>
+              <Select value={pay} onValueChange={(value) => value && setPay(value)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PAYMENTS.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {item}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={check}>
+                Check availability
+              </Button>
+              <Button onClick={() => void book()}>Create booking</Button>
+            </div>
+            {note ? <p className="text-sm">{note}</p> : null}
+            <p className="text-xs text-muted-foreground">A walk-in uses the same availability check as every other channel.</p>
+          </CardContent>
         </Card>
+
         <Card>
-          <VStack gap={3}>
-            <Heading level={2}>Double-booking test</Heading>
-            <Text color="secondary">Sends more requests than there are free rooms, from different channels at the same moment, for the scarcest room type in the next 3 days.</Text>
-            <HStack gap={2}>
-              <Button label="Run test" variant="primary" onClick={() => void hotel().runDrill()} />
-              {data.drill ? <Button label="Clear result" variant="secondary" onClick={() => hotel().clearDrill()} /> : null}
-            </HStack>
+          <CardHeader>
+            <CardTitle>Double-booking test</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <p className="text-sm text-muted-foreground">
+              Sends more requests than there are free rooms, from different channels at the same moment, for the scarcest room type in the next 3 days.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => void hotel().runDrill()}>Run test</Button>
+              {data.drill ? (
+                <Button variant="secondary" onClick={() => hotel().clearDrill()}>
+                  Clear result
+                </Button>
+              ) : null}
+            </div>
             {data.drill ? (
-              <VStack gap={2}>
-                <Table
-                  data={data.drill.rows.map((row, index) => ({ id: String(index), channel: row.channel, result: row.ok ? `Booked ${row.id} · room ${row.unit}` : "Rejected, no room free" }))}
-                  columns={[
-                    { key: "channel", header: "Request from" },
-                    { key: "result", header: "Result" },
-                  ]}
-                  idKey="id"
-                  density="compact"
-                />
-                <Text type="supporting" color="secondary">{data.drill.type}, {formatDay(data.drill.day)}: {data.drill.before} free before {data.drill.rows.length} requests arrived together.</Text>
-              </VStack>
+              <div className="flex flex-col gap-2">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Request from</TableHead>
+                      <TableHead>Result</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {drillRows.map((row) => (
+                      <TableRow key={row.id}>
+                        <TableCell>{row.channel}</TableCell>
+                        <TableCell>{row.result}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                <p className="text-xs text-muted-foreground">
+                  {data.drill.type}, {formatDay(data.drill.day)}: {data.drill.before} free before {data.drill.rows.length} requests arrived together.
+                </p>
+              </div>
             ) : null}
-            <Text type="supporting" color="secondary">{data.live ? "In live mode the database decides. create_booking() locks the room type." : "This test creates demo bookings that hold rooms."}</Text>
-          </VStack>
+            <p className="text-xs text-muted-foreground">
+              {data.live
+                ? "In live mode the database decides. create_booking() locks the room type."
+                : "This test creates demo bookings that hold rooms."}
+            </p>
+          </CardContent>
         </Card>
-      </Grid>
-    </VStack>
+      </div>
+    </div>
   );
 }

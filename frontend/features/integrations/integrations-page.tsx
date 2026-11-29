@@ -1,19 +1,15 @@
 "use client";
 
-import NextLink from "next/link";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Heading, Text } from "@astryxdesign/core/Text";
-import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Selector } from "@astryxdesign/core/Selector";
-import { Table } from "@astryxdesign/core/Table";
-import type { TableColumn } from "@astryxdesign/core/Table";
-import { TextInput } from "@astryxdesign/core/TextInput";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { hotel } from "@/lib/domain/engine";
 import { ago, formatDay } from "@/lib/domain/format";
 import { availableOn, inventoryDrift } from "@/lib/domain/inventory";
@@ -21,6 +17,12 @@ import { dstr } from "@/lib/domain/seed";
 import type { IntegrationEventRecord } from "@/lib/domain/types";
 import { INTEGRATIONS, pathLabel, statusLabel, type IntegrationStatus } from "@/lib/integrations/catalog";
 import { useHotel } from "@/lib/store/use-hotel";
+
+type Column<T> = {
+  key: string;
+  header: string;
+  renderCell?: (row: T) => React.ReactNode;
+};
 
 export function IntegrationsPage() {
   const data = useHotel();
@@ -38,14 +40,16 @@ export function IntegrationsPage() {
     void hotel().refreshIntegrations();
   }, []);
 
-  if (!data.ready) return <Text color="secondary">Loading accounts…</Text>;
+  if (!data.ready) return <p className="text-muted-foreground">Loading accounts…</p>;
 
   const today = dstr(Date.now());
-  const drift = inventoryDrift(data.channelInventory, data.bookings, data.units, today).slice(0, 12).map((row) => {
-    const truth = Math.max(0, availableOn(data.bookings, data.units, row.room_type, row.day));
-    return { ...row, id: row.channel + row.room_type + row.day, truth, risk: row.available > truth ? "Overbooking risk" : "Lost sales" };
-  });
-  const driftColumns: TableColumn<(typeof drift)[number]>[] = [
+  const drift = inventoryDrift(data.channelInventory, data.bookings, data.units, today)
+    .slice(0, 12)
+    .map((row) => {
+      const truth = Math.max(0, availableOn(data.bookings, data.units, row.room_type, row.day));
+      return { ...row, id: row.channel + row.room_type + row.day, truth, risk: row.available > truth ? "Overbooking risk" : "Lost sales" };
+    });
+  const driftColumns: Column<(typeof drift)[number]>[] = [
     { key: "channel", header: "Channel" },
     { key: "room_type", header: "Room type" },
     { key: "day", header: "Date", renderCell: (row) => formatDay(row.day) },
@@ -55,7 +59,7 @@ export function IntegrationsPage() {
   ];
   const jobs = data.syncs.slice(0, 10);
   const activity = data.activity.filter((item) => filter === "All" || item.platform === filter).slice(0, 40);
-  const eventColumns: TableColumn<IntegrationEventRecord>[] = [
+  const eventColumns: Column<IntegrationEventRecord>[] = [
     { key: "source", header: "Source" },
     { key: "platform", header: "Platform" },
     { key: "externalRef", header: "Reference" },
@@ -64,74 +68,99 @@ export function IntegrationsPage() {
   const activityPlatforms = ["All", ...INTEGRATIONS.map((account) => account.name)];
 
   return (
-    <VStack gap={4}>
-      <Heading level={1}>Accounts and integrations</Heading>
-      <Text color="secondary">Connect your hotel booking platforms and manage all your integrations. Repull brings in Airbnb, Booking.com and Vrbo. Email covers channels Repull does not, including Expedia. Tripadvisor, the website, walk-ins and iCal stay on their own connections. Supabase keeps the bookings.</Text>
-      <List>
+    <div className="flex flex-col gap-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Accounts and integrations</h1>
+        <p className="mt-1 text-muted-foreground">
+          Connect booking channels and see their status in one place. Repull handles supported OTAs; email and direct connections cover the rest.
+        </p>
+      </div>
+      <ul className="divide-y rounded-md border">
         {INTEGRATIONS.map((account) => {
           const current = ((data.integrations && data.integrations[account.id]) || account.status) as IntegrationStatus;
           return (
-            <ListItem
-              key={account.id}
-              label={account.name}
-              description={account.id === "email" && data.mailbox ? `${data.mailbox.username} · ${data.mailbox.host}` : `${pathLabel(account.path)} · ${account.summary}`}
-              endContent={
-                <HStack gap={2} vAlign="center">
-                  <StatusBadge status={statusLabel(current)} />
-                  {account.builtIn || account.path === "dedicated" ? null : account.path === "email" ? (
-                    <Button label={current === "disconnected" ? "Set up" : "Inbox"} size="sm" variant="secondary" href="/settings" as={NextLink} />
-                  ) : (
-                    <Button
-                      label={current === "disconnected" ? "Connect" : "Disconnect"}
-                      size="sm"
-                      variant={current === "disconnected" ? "primary" : "destructive"}
-                      onClick={() => void hotel().connectRepull(account.id, current !== "disconnected")}
-                    />
-                  )}
-                </HStack>
-              }
-            />
+            <li key={account.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{account.name}</div>
+                <p className="text-sm text-muted-foreground">
+                  {account.id === "email" && data.mailbox
+                    ? `${data.mailbox.username} · ${data.mailbox.host}`
+                    : `${pathLabel(account.path)} · ${account.summary}`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge status={statusLabel(current)} />
+                {account.builtIn || account.path === "dedicated" ? null : account.path === "email" ? (
+                  <Button size="sm" variant="secondary" asChild>
+                    <Link href="/email">{current === "disconnected" ? "Set up" : "Inbox"}</Link>
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant={current === "disconnected" ? "default" : "destructive"}
+                    onClick={() => void hotel().connectRepull(account.id, current !== "disconnected")}
+                  >
+                    {current === "disconnected" ? "Connect" : "Disconnect"}
+                  </Button>
+                )}
+              </div>
+            </li>
           );
         })}
-      </List>
-      <VStack gap={2}>
-        <Heading level={2}>Incoming events</Heading>
-        <Text color="secondary">Repull and email can report the same booking. InnSync keeps one copy, matched on the hotel, the platform and the booking reference.</Text>
-        <Table
-          data={data.integrationEvents || []}
-          columns={eventColumns}
-          idKey="id"
-          density="compact"
-        />
-      </VStack>
+      </ul>
+      <div className="flex flex-col gap-2">
+        <h2 className="text-lg font-semibold">Incoming events</h2>
+        <p className="text-muted-foreground">
+          Repull and email can report the same booking. InnSync keeps one copy, matched on the hotel, the platform and the booking reference.
+        </p>
+        <DataTable data={data.integrationEvents || []} columns={eventColumns} idKey="id" />
+      </div>
       <Card>
-        <VStack gap={3}>
-          <HStack hAlign="between" vAlign="center">
-            <Heading level={2}>Inventory sync</Heading>
-            <Button label={drift.length ? `Resync ${drift.length}` : "All matched"} variant={drift.length ? "primary" : "secondary"} onClick={() => hotel().resync()} />
-          </HStack>
-          <Text color="secondary">InnSync&apos;s room list is the truth. After each booking it pushes availability to every other channel.</Text>
-          {drift.length ? <Table data={drift} columns={driftColumns} idKey="id" density="compact" /> : <Text weight="semibold">All channels match InnSync.</Text>}
-          <Heading level={3}>Recent availability pushes</Heading>
-          <Table
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+          <CardTitle className="text-lg">Inventory sync</CardTitle>
+          <Button variant={drift.length ? "default" : "secondary"} onClick={() => hotel().resync()}>
+            {drift.length ? `Resync ${drift.length}` : "All matched"}
+          </Button>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <p className="text-muted-foreground">
+            InnSync&apos;s room list is the truth. After each booking it pushes availability to every other channel.
+          </p>
+          {drift.length ? (
+            <DataTable data={drift} columns={driftColumns} idKey="id" />
+          ) : (
+            <p className="font-semibold">All channels match InnSync.</p>
+          )}
+          <h3 className="text-base font-semibold">Recent availability pushes</h3>
+          <DataTable
             data={jobs}
             columns={[
               { key: "channel", header: "Channel" },
               { key: "room_type", header: "Room type" },
-              { key: "dates", header: "Dates", renderCell: (row) => `${formatDay(row.start_date)}–${formatDay(row.end_date)}` },
+              {
+                key: "dates",
+                header: "Dates",
+                renderCell: (row) => `${formatDay(row.start_date)}–${formatDay(row.end_date)}`,
+              },
               { key: "reason", header: "Reason" },
               { key: "status", header: "Status", renderCell: (row) => <StatusBadge status={row.status} /> },
             ]}
             idKey="id"
-            density="compact"
           />
-        </VStack>
+        </CardContent>
       </Card>
       <Card>
-        <VStack gap={3}>
-          <Heading level={2}>Website booking engines</Heading>
-          <Text color="secondary">Guests can book on the public page. <Link href="/book">Open the booking page</Link></Text>
-          <Table
+        <CardHeader>
+          <CardTitle className="text-lg">Website booking engines</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <p className="text-muted-foreground">
+            Guests can book on the public page.{" "}
+            <Link href="/book" className="text-primary underline-offset-4 hover:underline">
+              Open the booking page
+            </Link>
+          </p>
+          <DataTable
             data={data.engines}
             columns={[
               { key: "name", header: "Engine" },
@@ -141,38 +170,125 @@ export function IntegrationsPage() {
                 key: "actions",
                 header: "Actions",
                 renderCell: (row) => (
-                  <HStack gap={2}>
-                    <Button label="Test booking" size="sm" variant="secondary" onClick={() => void hotel().testEngine(row.id)} />
-                    <Button label="Remove" size="sm" variant="destructive" onClick={() => hotel().removeEngine(row.id)} />
-                  </HStack>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="secondary" onClick={() => void hotel().testEngine(row.id)}>
+                      Test booking
+                    </Button>
+                    <Button size="sm" variant="destructive" onClick={() => hotel().removeEngine(row.id)}>
+                      Remove
+                    </Button>
+                  </div>
                 ),
               },
             ]}
             idKey="id"
-            density="compact"
           />
-          <Heading level={3}>Connect an engine</Heading>
-          <TextInput label="Name" value={name} onChange={setName} placeholder="Main website" />
-          <TextInput label="Website" value={url} onChange={setUrl} placeholder="https://www.yourhotel.com" />
-          <Selector label="Method" value={method} options={[{ value: "widget", label: "InnSync booking widget" }, { value: "webhook", label: "Existing engine sends webhooks" }, { value: "api", label: "Existing engine API" }]} onChange={(value) => { if (value) setMethod(value); }} />
-          <Button label="Connect" variant="primary" onClick={() => { if (hotel().addEngine(name.trim(), url.trim(), method)) { setName(""); setUrl(""); } }} />
-          {data.engineNotice ? <Text type="code">{noticeText(data.engineNotice)}</Text> : null}
-        </VStack>
+          <h3 className="text-base font-semibold">Connect an engine</h3>
+          <Field>
+            <FieldLabel htmlFor="engine-name">Name</FieldLabel>
+            <Input id="engine-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Main website" />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="engine-url">Website</FieldLabel>
+            <Input id="engine-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.yourhotel.com" />
+          </Field>
+          <Field>
+            <FieldLabel>Method</FieldLabel>
+            <Select
+              value={method}
+              onValueChange={(value) => {
+                if (value) setMethod(value);
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="widget">InnSync booking widget</SelectItem>
+                <SelectItem value="webhook">Existing engine sends webhooks</SelectItem>
+                <SelectItem value="api">Existing engine API</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Button
+            onClick={() => {
+              if (hotel().addEngine(name.trim(), url.trim(), method)) {
+                setName("");
+                setUrl("");
+              }
+            }}
+          >
+            Connect
+          </Button>
+          {data.engineNotice ? <p className="font-mono text-xs">{noticeText(data.engineNotice)}</p> : null}
+        </CardContent>
       </Card>
-      <VStack gap={3}>
-        <Heading level={2}>Account activity</Heading>
-        <Selector label="Activity platform" size="sm" presentation="adaptive" value={filter} options={activityPlatforms} onChange={(value) => setFilter(value || "All")} />
-        <List>
-          {activity.map((item) => <ListItem key={item.id} label={`${item.platform} · ${item.type}`} description={item.text} endContent={<Text type="supporting" color="secondary">{ago(item.created_at)}</Text>} />)}
-        </List>
-        {activity.length === 0 ? <Text color="secondary">No activity yet.</Text> : null}
-      </VStack>
-    </VStack>
+      <div className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Account activity</h2>
+        <Field className="max-w-xs">
+          <FieldLabel>Activity platform</FieldLabel>
+          <Select value={filter} onValueChange={(value) => setFilter(value || "All")}>
+            <SelectTrigger size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {activityPlatforms.map((platform) => (
+                <SelectItem key={platform} value={platform}>
+                  {platform}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <ul className="divide-y rounded-md border">
+          {activity.map((item) => (
+            <li key={item.id} className="flex flex-col gap-1 p-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <div className="text-sm font-medium">
+                  {item.platform} · {item.type}
+                </div>
+                <p className="text-sm text-muted-foreground">{item.text}</p>
+              </div>
+              <span className="shrink-0 text-xs text-muted-foreground">{ago(item.created_at)}</span>
+            </li>
+          ))}
+        </ul>
+        {activity.length === 0 ? <p className="text-muted-foreground">No activity yet.</p> : null}
+      </div>
+    </div>
   );
 }
 
 function noticeText(notice: { name: string; method: string; id: string; secret: string | null; endpoint: string }) {
   if (notice.method === "widget") return `${notice.name} is connected. Embed /booking-widget.js against ${notice.endpoint}, or send guests to /book.`;
-  if (notice.method === "webhook") return `${notice.name} is connected. POST signed events to ${notice.endpoint}/inbound-webhook. Engine ${notice.id}. Secret: ${notice.secret}`;
+  if (notice.method === "webhook")
+    return `${notice.name} is connected. POST signed events to ${notice.endpoint}/inbound-webhook. Engine ${notice.id}. Secret: ${notice.secret}`;
   return `${notice.name} is connected. Polling this engine needs a connector. See docs/inventory-and-channels.md.`;
+}
+
+function DataTable<T extends Record<string, unknown>>({ data, columns, idKey }: { data: T[]; columns: Column<T>[]; idKey: keyof T }) {
+  return (
+    <div className="overflow-x-auto rounded-md border">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            {columns.map((col) => (
+              <TableHead key={col.key}>{col.header}</TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {data.map((row) => (
+            <TableRow key={String(row[idKey])}>
+              {columns.map((col) => (
+                <TableCell key={col.key} className="text-sm">
+                  {col.renderCell ? col.renderCell(row) : String(row[col.key as keyof T] ?? "")}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
 }

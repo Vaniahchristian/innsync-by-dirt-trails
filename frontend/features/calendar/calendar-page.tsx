@@ -1,12 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
-import { Grid } from "@astryxdesign/core/Grid";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Heading, Text } from "@astryxdesign/core/Text";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { monthName } from "@/lib/domain/format";
 import { dstr } from "@/lib/domain/seed";
 import { useHotel } from "@/lib/store/use-hotel";
@@ -17,7 +14,7 @@ export function CalendarPage() {
   const year = now.getFullYear();
   const month = now.getMonth();
   const [day, setDay] = useState(now.getDate());
-  if (!data.ready) return <Text color="secondary">Loading the calendar…</Text>;
+  if (!data.ready) return <p className="text-sm text-muted-foreground">Loading the calendar…</p>;
 
   const count = new Date(year, month + 1, 0).getDate();
   const offset = (new Date(year, month, 1).getDay() + 6) % 7;
@@ -28,39 +25,80 @@ export function CalendarPage() {
   const staying = active.filter((booking) => booking.check_in <= iso && booking.check_out > iso);
 
   return (
-    <VStack gap={4}>
-      <Heading level={1}>Calendar · {monthName(new Date(year, month, 1))}</Heading>
-      <Grid columns={{ minWidth: 320, max: 2, repeat: "fit" }} gap={4}>
+    <div className="flex flex-col gap-4">
+      <h1 className="text-2xl font-semibold tracking-tight">
+        Calendar · {monthName(new Date(year, month, 1))}
+      </h1>
+      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(320px,1fr))]">
         <Card>
-          <VStack gap={2}>
-            <Grid columns={7} gap={1}>
-              {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((label) => <Text key={label} type="supporting" color="secondary">{label}</Text>)}
-              {Array.from({ length: offset }, (_, index) => <Text key={"pad" + index}> </Text>)}
+          <CardContent className="pt-5">
+            <div className="grid grid-cols-7 gap-1">
+              {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((label) => (
+                <span key={label} className="text-center text-xs text-muted-foreground">
+                  {label}
+                </span>
+              ))}
+              {Array.from({ length: offset }, (_, index) => (
+                <span key={"pad" + index} />
+              ))}
               {Array.from({ length: count }, (_, index) => {
                 const date = index + 1;
                 const key = dstr(new Date(year, month, date).getTime());
                 const ins = active.filter((booking) => booking.check_in === key).length;
-                return <Button key={date} label={ins ? `${date} · ${ins}` : String(date)} size="sm" variant={date === day ? "primary" : "ghost"} onClick={() => setDay(date)} />;
+                return (
+                  <Button
+                    key={date}
+                    type="button"
+                    size="sm"
+                    variant={date === day ? "default" : "ghost"}
+                    className="h-9 w-full px-1 text-xs"
+                    onClick={() => setDay(date)}
+                  >
+                    {ins ? `${date} · ${ins}` : String(date)}
+                  </Button>
+                );
               })}
-            </Grid>
-          </VStack>
+            </div>
+          </CardContent>
         </Card>
         <Card>
-          <VStack gap={3}>
-            <Heading level={2}>{day} {now.toLocaleString("en-GB", { month: "long" })}</Heading>
-            <HStack hAlign="between"><Text color="secondary">Arrivals</Text><Text weight="semibold">{arrivals.length}</Text></HStack>
-            <HStack hAlign="between"><Text color="secondary">Departures</Text><Text weight="semibold">{departures.length}</Text></HStack>
-            <HStack hAlign="between"><Text color="secondary">Stays in progress</Text><Text weight="semibold">{staying.length}</Text></HStack>
-            <Heading level={3}>Arrivals</Heading>
-            <List>
+          <CardHeader>
+            <CardTitle>
+              {day} {now.toLocaleString("en-GB", { month: "long" })}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <DayStat label="Arrivals" value={arrivals.length} />
+            <DayStat label="Departures" value={departures.length} />
+            <DayStat label="Stays in progress" value={staying.length} />
+            <h3 className="pt-2 text-base font-semibold">Arrivals</h3>
+            <div className="divide-y rounded-lg border">
               {arrivals.map((booking) => (
-                <ListItem key={booking.id} label={booking.guest} description={`${booking.eta || "—"} · ${booking.platform} · ${booking.room}`} href={`/bookings?ref=${booking.id}`} />
+                <Link
+                  key={booking.id}
+                  href={`/bookings?ref=${booking.id}`}
+                  className="block px-4 py-3 text-sm hover:bg-muted/50"
+                >
+                  <p className="font-medium">{booking.guest}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {booking.eta || "—"} · {booking.platform} · {booking.room}
+                  </p>
+                </Link>
               ))}
-            </List>
-            {arrivals.length === 0 ? <Text color="secondary">No arrivals.</Text> : null}
-          </VStack>
+            </div>
+            {arrivals.length === 0 ? <p className="text-sm text-muted-foreground">No arrivals.</p> : null}
+          </CardContent>
         </Card>
-      </Grid>
-    </VStack>
+      </div>
+    </div>
+  );
+}
+
+function DayStat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex items-center justify-between text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-semibold">{value}</span>
+    </div>
   );
 }

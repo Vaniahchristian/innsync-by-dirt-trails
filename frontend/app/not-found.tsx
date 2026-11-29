@@ -1,14 +1,14 @@
-import NextLink from "next/link";
-import { Heading, Text } from "@astryxdesign/core/Text";
-import { Link } from "@astryxdesign/core/Link";
-import { VStack } from "@astryxdesign/core/Layout";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 
 export default function NotFound() {
   return (
-    <VStack gap={3}>
-      <Heading level={1}>Page not found</Heading>
-      <Text color="secondary">That address is not part of InnSync.</Text>
-      <Link as={NextLink} href="/">Back to the dashboard</Link>
-    </VStack>
+    <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col justify-center gap-3 px-6">
+      <h1 className="text-3xl font-semibold tracking-tight">Page not found</h1>
+      <p className="text-sm text-muted-foreground">That address is not part of InnSync.</p>
+      <Button asChild className="w-fit">
+        <Link href="/">Back to the dashboard</Link>
+      </Button>
+    </div>
   );
 }

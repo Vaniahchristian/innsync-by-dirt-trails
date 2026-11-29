@@ -1,19 +1,29 @@
 "use client";
 
-import NextLink from "next/link";
+import Link from "next/link";
 import { useState } from "react";
-import { Card } from "@astryxdesign/core/Card";
-import { Divider } from "@astryxdesign/core/Divider";
-import { Grid } from "@astryxdesign/core/Grid";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Heading, Text } from "@astryxdesign/core/Text";
-import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { Selector } from "@astryxdesign/core/Selector";
-import { Table } from "@astryxdesign/core/Table";
-import type { TableColumn } from "@astryxdesign/core/Table";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Progress } from "@/components/ui/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { cn } from "@/lib/utils";
 import { ago, greeting, money, sumAmounts } from "@/lib/domain/format";
 import { availableOn, occupancy } from "@/lib/domain/inventory";
 import { dstr, ROOMS } from "@/lib/domain/seed";
@@ -27,7 +37,7 @@ export function DashboardPage() {
   const [platform, setPlatform] = useState("All Platforms");
   const [inbox, setInbox] = useState("u");
   const [arrivals, setArrivals] = useState("upcoming");
-  if (!hotel.ready) return <Text color="secondary">Loading the dashboard…</Text>;
+  if (!hotel.ready) return <p className="text-sm text-muted-foreground">Loading the dashboard…</p>;
 
   const matches = (name: string) => platform === "All Platforms" || name === platform;
   const start = new Date();
@@ -58,103 +68,234 @@ export function DashboardPage() {
     };
   });
 
-  const columns: TableColumn<(typeof platformRows)[number]>[] = [
-    { key: "platform", header: "Platform", renderCell: (row) => <Link as={NextLink} href={`/integrations?platform=${encodeURIComponent(row.platform)}`}>{row.platform}</Link> },
-    { key: "inquiries", header: "Open inquiries" },
-    { key: "pending", header: "Pending" },
-    { key: "today", header: "Created today" },
-  ];
-  const stayColumns: TableColumn<(typeof shown)[number]>[] = [
-    { key: "eta", header: "Time", renderCell: (row) => row.eta || "—" },
-    { key: "guest", header: "Guest", renderCell: (row) => <Link as={NextLink} href={`/bookings?ref=${row.id}`}>{row.guest}</Link> },
-    { key: "platform", header: "Source" },
-    { key: "room", header: "Room" },
-    { key: "status", header: "Status", renderCell: (row) => <StatusBadge status={row.status} /> },
-  ];
+  const occupiedPct = (rooms.occupied / Math.max(rooms.total, 1)) * 100;
 
   return (
-    <VStack gap={6}>
-      <VStack gap={1}>
-        <Heading level={1}>{hello.text}</Heading>
-        <Text color="secondary">All your booking platforms, messages and reservations in one place.</Text>
-      </VStack>
-      <Selector label="Platform" size="sm" presentation="adaptive" value={platform} options={FILTERS} onChange={(value) => setPlatform(value || "All Platforms")} />
-      <Grid columns={{ minWidth: 220, max: 4, repeat: "fit" }} gap={4}>
-        <Metric label="Bookings today" value={String(createdToday.length)} note={`${createdToday.length >= createdYesterday ? "Up" : "Down"} ${Math.abs(createdToday.length - createdYesterday)} vs. yesterday`} />
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Operations overview</h1>
+          <p className="text-sm text-muted-foreground">
+            {hello.text}. Reservations, messages and room availability across your accounts.
+          </p>
+        </div>
+        <Button variant="link" asChild className="h-auto px-0">
+          <Link href="/integrations">Manage connected accounts</Link>
+        </Button>
+      </div>
+
+      <Field className="max-w-xs">
+        <FieldLabel>View platform</FieldLabel>
+        <Select value={platform} onValueChange={(value) => setPlatform(value || "All Platforms")}>
+          <SelectTrigger size="sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {FILTERS.map((item) => (
+              <SelectItem key={item} value={item}>
+                {item}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+
+      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(220px,1fr))]">
+        <Metric
+          label="Bookings today"
+          value={String(createdToday.length)}
+          note={`${createdToday.length >= createdYesterday ? "Up" : "Down"} ${Math.abs(createdToday.length - createdYesterday)} vs. yesterday`}
+          tone="blue"
+        />
         <Metric label="Open messages" value={String(open.length)} note={`${open.filter((message) => message.kind === "u").length} urgent`} />
         <Metric label="Rooms occupied" value={`${rooms.occupied} / ${rooms.total}`} note="Tonight" />
-        <Metric label="Booking value, 7 days" value={money(sumAmounts(week))} note={week.length ? `${(nights / week.length).toFixed(1)} night average stay` : "No stays"} />
-      </Grid>
-      <Grid columns={{ minWidth: 280, max: 2, repeat: "fit" }} gap={4}>
+        <Metric
+          label="Booking value, 7 days"
+          value={money(sumAmounts(week))}
+          note={week.length ? `${(nights / week.length).toFixed(1)} night average stay` : "No stays"}
+        />
+      </div>
+
+      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
         <Card>
-          <VStack gap={3}>
-            <Heading level={3}>Rooms occupied</Heading>
-            <ProgressBar label="Rooms occupied" value={rooms.occupied} max={Math.max(rooms.total, 1)} hasValueLabel />
-            <Heading level={3}>Available rooms</Heading>
-            <ProgressBar label="Available rooms" value={rooms.free} max={Math.max(rooms.total, 1)} variant="success" hasValueLabel />
-          </VStack>
+          <CardHeader>
+            <CardTitle>Room availability</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <p className="text-sm text-muted-foreground">
+              {rooms.free} of {rooms.total} rooms available tonight
+            </p>
+            <div className="flex flex-col gap-2">
+              <div className="flex justify-between text-sm">
+                <span>Occupied tonight</span>
+                <span className="font-medium">
+                  {rooms.occupied} / {rooms.total}
+                </span>
+              </div>
+              <Progress value={occupiedPct} />
+            </div>
+          </CardContent>
         </Card>
         <Card>
-          <VStack gap={2}>
-            <Heading level={3}>Free tonight</Heading>
-            <List>
+          <CardHeader>
+            <CardTitle>Free tonight</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="divide-y rounded-lg border">
               {ROOMS.map(([name]) => {
                 const free = Math.max(0, availableOn(hotel.bookings, hotel.units, name, today));
-                return <ListItem key={name} label={name} description={`${free} available`} href="/rooms" endContent={<Text color={free ? "secondary" : "primary"}>{free}</Text>} />;
+                return (
+                  <Link
+                    key={name}
+                    href="/rooms"
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/50"
+                  >
+                    <div>
+                      <p className="font-medium">{name}</p>
+                      <p className="text-xs text-muted-foreground">{free} available</p>
+                    </div>
+                    <span className={cn("tabular-nums", free ? "text-muted-foreground" : "font-semibold")}>{free}</span>
+                  </Link>
+                );
               })}
-            </List>
-          </VStack>
+            </div>
+          </CardContent>
         </Card>
-      </Grid>
-      <Divider />
-      <HStack hAlign="between" vAlign="center" wrap="wrap">
-        <Heading level={2}>Booking platforms</Heading>
-        <Link as={NextLink} href="/integrations">Manage accounts</Link>
-      </HStack>
-      <Table data={platformRows} columns={columns} idKey="id" density="compact" hasHover />
-      <Divider />
-      <HStack hAlign="between" vAlign="center" wrap="wrap">
-        <Heading level={2}>Inbox</Heading>
-        <Link as={NextLink} href="/messages">View all messages</Link>
-      </HStack>
-      <Selector
-        label="Inbox"
-        size="sm"
-        presentation="adaptive"
-        value={inbox}
-        options={[
-          { value: "u", label: `Urgent (${open.filter((message) => message.kind === "u").length})` },
-          { value: "c", label: `Consultations (${open.filter((message) => message.kind === "c").length})` },
-          { value: "a", label: `All (${open.length})` },
-        ]}
-        onChange={(value) => setInbox(value || "u")}
-      />
-      <List>
+      </div>
+
+      <Separator />
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h2 className="text-lg font-semibold tracking-tight">Across your platforms</h2>
+        <Button variant="link" asChild className="h-auto px-0">
+          <Link href="/integrations">View connections</Link>
+        </Button>
+      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Platform</TableHead>
+            <TableHead>Open inquiries</TableHead>
+            <TableHead>Pending</TableHead>
+            <TableHead>Created today</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {platformRows.map((row) => (
+            <TableRow key={row.id}>
+              <TableCell>
+                <Link
+                  href={`/integrations?platform=${encodeURIComponent(row.platform)}`}
+                  className="text-primary underline-offset-4 hover:underline"
+                >
+                  {row.platform}
+                </Link>
+              </TableCell>
+              <TableCell>{row.inquiries}</TableCell>
+              <TableCell>{row.pending}</TableCell>
+              <TableCell>{row.today}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+
+      <Separator />
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h2 className="text-lg font-semibold tracking-tight">Inbox</h2>
+        <Button variant="link" asChild className="h-auto px-0">
+          <Link href="/messages">View all messages</Link>
+        </Button>
+      </div>
+      <Field className="max-w-xs">
+        <FieldLabel>Inbox</FieldLabel>
+        <Select value={inbox} onValueChange={(value) => setInbox(value || "u")}>
+          <SelectTrigger size="sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="u">Urgent ({open.filter((message) => message.kind === "u").length})</SelectItem>
+            <SelectItem value="c">Consultations ({open.filter((message) => message.kind === "c").length})</SelectItem>
+            <SelectItem value="a">All ({open.length})</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+      <div className="divide-y rounded-xl border bg-card">
         {inboxRows.map((message) => (
-          <ListItem key={message.id} label={message.subject} description={`${message.platform} · ${message.body}`} href="/messages" endContent={<Text type="supporting" color="secondary">{ago(message.received_at)}</Text>} />
+          <Link key={message.id} href="/messages" className="flex items-start justify-between gap-3 px-4 py-3 hover:bg-muted/50">
+            <div className="min-w-0">
+              <p className="truncate font-medium text-sm">{message.subject}</p>
+              <p className="text-xs text-muted-foreground">
+                {message.platform} · {message.body}
+              </p>
+            </div>
+            <span className="shrink-0 text-xs text-muted-foreground">{ago(message.received_at)}</span>
+          </Link>
         ))}
-      </List>
-      {inboxRows.length === 0 ? <Text color="secondary">No messages for this view.</Text> : null}
-      <Divider />
-      <HStack hAlign="between" vAlign="center" wrap="wrap">
-        <Heading level={2}>Today</Heading>
-        <Link as={NextLink} href="/bookings">View all reservations</Link>
-      </HStack>
-      <Selector label="Today's bookings" size="sm" presentation="adaptive" value={arrivals} options={[{ value: "upcoming", label: "Upcoming" }, { value: "in", label: "Checked in" }]} onChange={(value) => setArrivals(value || "upcoming")} />
-      <Table data={shown} columns={stayColumns} idKey="id" density="compact" hasHover />
-      {shown.length === 0 ? <Text color="secondary">No bookings for this platform today.</Text> : null}
-    </VStack>
+      </div>
+      {inboxRows.length === 0 ? <p className="text-sm text-muted-foreground">No messages for this view.</p> : null}
+
+      <Separator />
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h2 className="text-lg font-semibold tracking-tight">Today</h2>
+        <Button variant="link" asChild className="h-auto px-0">
+          <Link href="/bookings">View all reservations</Link>
+        </Button>
+      </div>
+      <Field className="max-w-xs">
+        <FieldLabel>Today&apos;s bookings</FieldLabel>
+        <Select value={arrivals} onValueChange={(value) => setArrivals(value || "upcoming")}>
+          <SelectTrigger size="sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="upcoming">Upcoming</SelectItem>
+            <SelectItem value="in">Checked in</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Time</TableHead>
+            <TableHead>Guest</TableHead>
+            <TableHead>Source</TableHead>
+            <TableHead>Room</TableHead>
+            <TableHead>Status</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {shown.map((row) => (
+            <TableRow key={row.id}>
+              <TableCell>{row.eta || "—"}</TableCell>
+              <TableCell>
+                <Link href={`/bookings?ref=${row.id}`} className="text-primary underline-offset-4 hover:underline">
+                  {row.guest}
+                </Link>
+              </TableCell>
+              <TableCell>{row.platform}</TableCell>
+              <TableCell>{row.room}</TableCell>
+              <TableCell>
+                <StatusBadge status={row.status} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {shown.length === 0 ? <p className="text-sm text-muted-foreground">No bookings for this platform today.</p> : null}
+    </div>
   );
 }
 
-function Metric({ label, value, note }: { label: string; value: string; note: string }) {
+function Metric({ label, value, note, tone }: { label: string; value: string; note: string; tone?: "blue" }) {
   return (
-    <Card>
-      <VStack gap={1}>
-        <Heading level={4}>{label}</Heading>
-        <Heading level={2}>{value}</Heading>
-        <Text type="supporting" color="secondary">{note}</Text>
-      </VStack>
+    <Card className={cn(tone === "blue" && "border-primary/30 bg-primary/5")}>
+      <CardContent className="flex flex-col gap-1 pt-5">
+        <h4 className="text-sm font-medium text-muted-foreground">{label}</h4>
+        <p className="text-2xl font-semibold tracking-tight">{value}</p>
+        <p className="text-xs text-muted-foreground">{note}</p>
+      </CardContent>
     </Card>
   );
 }

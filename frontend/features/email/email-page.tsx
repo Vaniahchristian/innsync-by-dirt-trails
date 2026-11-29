@@ -2,16 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
-import { Grid } from "@astryxdesign/core/Grid";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Heading, Text } from "@astryxdesign/core/Text";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { useToast } from "@astryxdesign/core/Toast";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/sonner";
+import { cn } from "@/lib/utils";
 import { ago } from "@/lib/domain/format";
 
 interface Account { id: string; username: string; host: string; port: number; folder: string; passwordSet: boolean; authType?: string }
@@ -19,44 +17,62 @@ interface Message { id: string; from: string; subject: string; date: string; see
 interface Highlight { id: string; category: string; summary: string; priority: string }
 type Feedback = { status: "info" | "warning" | "error" | "success"; title: string; description?: string };
 
+function feedbackVariant(status: Feedback["status"]): "default" | "destructive" | "success" | "warning" | "info" {
+  if (status === "error") return "destructive";
+  if (status === "success") return "success";
+  if (status === "warning") return "warning";
+  return "info";
+}
+
 function InboxSkeleton({ rows = 10 }: { rows?: number }) {
   return (
-    <VStack gap={3}>
+    <div className="flex flex-col gap-3">
       {Array.from({ length: rows }, (_, index) => (
-        <HStack key={index} hAlign="between" vAlign="center" gap={3}>
-          <VStack gap={1}>
-            <Skeleton width={`${72 - (index % 4) * 8}%`} height={14} index={index} />
-            <Skeleton width={`${48 - (index % 3) * 6}%`} height={12} index={index} />
-          </VStack>
-          <Skeleton width={44} height={12} index={index} />
-        </HStack>
+        <div key={index} className="flex items-center justify-between gap-3">
+          <div className="flex flex-1 flex-col gap-1">
+            <Skeleton className="h-3.5" style={{ width: `${72 - (index % 4) * 8}%` }} />
+            <Skeleton className="h-3" style={{ width: `${48 - (index % 3) * 6}%` }} />
+          </div>
+          <Skeleton className="h-3 w-11" />
+        </div>
       ))}
-    </VStack>
+    </div>
   );
 }
 
 function AccountSkeleton() {
   return (
-    <VStack gap={2}>
-      <Skeleton width="70%" height={14} index={0} />
-      <Skeleton width="55%" height={12} index={1} />
-    </VStack>
+    <div className="flex flex-col gap-2">
+      <Skeleton className="h-3.5 w-[70%]" />
+      <Skeleton className="h-3 w-[55%]" />
+    </div>
   );
 }
 
 function HighlightSkeleton() {
   return (
-    <VStack gap={2}>
-      <Skeleton width="90%" height={14} index={0} />
-      <Skeleton width="65%" height={12} index={1} />
-      <Skeleton width="80%" height={14} index={2} />
-      <Skeleton width="50%" height={12} index={3} />
-    </VStack>
+    <div className="flex flex-col gap-2">
+      <Skeleton className="h-3.5 w-[90%]" />
+      <Skeleton className="h-3 w-[65%]" />
+      <Skeleton className="h-3.5 w-[80%]" />
+      <Skeleton className="h-3 w-1/2" />
+    </div>
+  );
+}
+
+function FeedbackBanner({ feedback, onDismiss }: { feedback: Feedback; onDismiss: () => void }) {
+  return (
+    <Alert variant={feedbackVariant(feedback.status)} className="relative pr-12">
+      <AlertTitle>{feedback.title}</AlertTitle>
+      {feedback.description ? <AlertDescription>{feedback.description}</AlertDescription> : null}
+      <Button type="button" variant="ghost" size="sm" className="absolute top-2 right-2 h-8 px-2 text-xs" onClick={onDismiss}>
+        Dismiss
+      </Button>
+    </Alert>
   );
 }
 
 export function EmailPage() {
-  const showToast = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -84,12 +100,10 @@ export function EmailPage() {
 
   function announce(next: Feedback) {
     setFeedback(next);
-    showToast({
-      body: next.description ? `${next.title} ${next.description}` : next.title,
-      type: next.status === "error" ? "error" : "info",
-      uniqueID: next.title,
-      isAutoHide: next.status !== "error",
-    });
+    const body = next.description ? `${next.title} ${next.description}` : next.title;
+    if (next.status === "error") toast.error(body, { id: next.title });
+    else if (next.status === "success") toast.success(body, { id: next.title });
+    else toast.info(body, { id: next.title });
   }
 
   const refreshAccounts = useCallback(async () => {
@@ -97,7 +111,7 @@ export function EmailPage() {
     const data = await response.json();
     const rows: Account[] = data.accounts || [];
     setAccounts(rows);
-    setSelected((current) => rows.some((row) => row.id === current) ? current : rows[0]?.id || "");
+    setSelected((current) => (rows.some((row) => row.id === current) ? current : rows[0]?.id || ""));
     setAccountsReady(true);
   }, []);
 
@@ -105,13 +119,13 @@ export function EmailPage() {
     void refreshAccounts().catch(() => {
       setAccountsReady(true);
       setFeedback({ status: "error", title: "Accounts unavailable", description: "Could not load the connected email list." });
-      showToast({ body: "Could not load the connected email list.", type: "error", uniqueID: "accounts-unavailable" });
+      toast.error("Could not load the connected email list.", { id: "accounts-unavailable" });
     });
     void fetch("/api/email/google/status")
       .then((response) => response.json())
       .then((data) => setGoogleReady(Boolean(data.configured)))
       .catch(() => setGoogleReady(false));
-  }, [refreshAccounts, showToast]);
+  }, [refreshAccounts]);
 
   useEffect(() => {
     const status = searchParams.get("google");
@@ -174,17 +188,23 @@ export function EmailPage() {
         setLoadedPage(page);
         setInboxError(message);
         setLoadingInbox(false);
-        showToast({ body: message, type: "error", uniqueID: "inbox-error" });
+        toast.error(message, { id: "inbox-error" });
       });
-    return () => { cancelled = true; };
-  }, [selected, page, showToast]);
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, page]);
 
   async function analyze() {
     setAnalyzing(true);
     setHighlights([]);
     announce({ status: "info", title: "Analyzing this page", description: "Reviewing the visible messages." });
     try {
-      const response = await fetch("/api/email/triage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: selected, page: loadedPage }) });
+      const response = await fetch("/api/email/triage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: selected, page: loadedPage }),
+      });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "AI analysis failed.");
       if (data.status === "complete") {
@@ -239,7 +259,7 @@ export function EmailPage() {
       title: "Checking the mail server",
       description: `Signing in to ${nextUser} on ${nextHost}. This can take a few seconds.`,
     });
-    showToast({ body: `Checking ${nextUser}…`, type: "info", uniqueID: "connect-progress" });
+    toast.info(`Checking ${nextUser}…`, { id: "connect-progress" });
     try {
       const response = await fetch("/api/email/accounts", {
         method: "POST",
@@ -305,152 +325,197 @@ export function EmailPage() {
   }
 
   return (
-    <VStack gap={4}>
-      <HStack hAlign="between" vAlign="center" wrap="wrap">
-        <VStack gap={1}>
-          <Heading level={1}>Email</Heading>
-          <Text color="secondary">Connected inboxes and the conversations that need attention.</Text>
-        </VStack>
-        <Button label={adding ? "Close" : "Connect email"} variant="primary" onClick={() => { setAdding(!adding); if (!adding) setFeedback(null); }} />
-      </HStack>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Email</h1>
+          <p className="text-sm text-muted-foreground">Connected inboxes and the conversations that need attention.</p>
+        </div>
+        <Button onClick={() => { setAdding(!adding); if (!adding) setFeedback(null); }}>{adding ? "Close" : "Connect email"}</Button>
+      </div>
 
-      {feedback ? (
-        <Banner
-          status={feedback.status}
-          title={feedback.title}
-          description={feedback.description}
-          isDismissable
-          onDismiss={() => setFeedback(null)}
-        />
-      ) : null}
+      {feedback ? <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback(null)} /> : null}
 
       {adding ? (
         <Card>
-          <VStack gap={3}>
-            <Heading level={2}>Connect an inbox</Heading>
-            <Text color="secondary">Gmail and Google Workspace can use Sign in with Google. IONOS, cPanel, Microsoft 365 and other IMAP hosts still use server, username and password.</Text>
+          <CardContent className="flex flex-col gap-3 pt-5">
+            <h2 className="text-lg font-semibold">Connect an inbox</h2>
+            <p className="text-sm text-muted-foreground">
+              Gmail and Google Workspace can use Sign in with Google. IONOS, cPanel, Microsoft 365 and other IMAP hosts still use server, username and password.
+            </p>
             {googleReady ? (
-              <VStack gap={2}>
-                <Button label="Connect with Google" variant="primary" href="/api/email/google/start" />
-                <Text type="supporting">Recommended for Gmail. No app password needed.</Text>
-              </VStack>
+              <div className="flex flex-col gap-2">
+                <Button asChild>
+                  <a href="/api/email/google/start">Connect with Google</a>
+                </Button>
+                <p className="text-xs text-muted-foreground">Recommended for Gmail. No app password needed.</p>
+              </div>
             ) : (
-              <Banner
-                status="info"
-                title="Google sign-in is not configured yet"
-                description="Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to enable Connect with Google. IMAP still works below."
-              />
+              <Alert variant="info">
+                <AlertTitle>Google sign-in is not configured yet</AlertTitle>
+                <AlertDescription>
+                  Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to enable Connect with Google. IMAP still works below.
+                </AlertDescription>
+              </Alert>
             )}
-            <Heading level={3}>Other email with IMAP</Heading>
-            <Text color="secondary">For IONOS and similar hosts, enter the incoming server details. For Gmail without OAuth, use an app password on imap.gmail.com.</Text>
-            <Grid columns={{ minWidth: 260, max: 2, repeat: "fit" }} gap={3}>
-              <TextInput label="Email address / username" value={username} onChange={setUsername} />
-              <TextInput label="Incoming mail server" value={host} onChange={setHost} />
-              <TextInput label="IMAP port" value={port} onChange={setPort} inputMode="numeric" />
-              <TextInput label="Folder" value={folder} onChange={setFolder} />
-              <TextInput label="Password or app password" value={password} onChange={setPassword} type="password" />
-            </Grid>
-            {busy ? <Text type="supporting">Checking the mail server. Keep this page open.</Text> : null}
-            <Button label={busy ? "Connecting…" : "Add IMAP inbox"} variant="secondary" isLoading={busy} onClick={() => void connect()} />
-          </VStack>
+            <h3 className="text-base font-semibold">Other email with IMAP</h3>
+            <p className="text-sm text-muted-foreground">
+              For IONOS and similar hosts, enter the incoming server details. For Gmail without OAuth, use an app password on imap.gmail.com.
+            </p>
+            <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(260px,1fr))]">
+              <Field>
+                <FieldLabel>Email address / username</FieldLabel>
+                <Input value={username} onChange={(event) => setUsername(event.target.value)} />
+              </Field>
+              <Field>
+                <FieldLabel>Incoming mail server</FieldLabel>
+                <Input value={host} onChange={(event) => setHost(event.target.value)} />
+              </Field>
+              <Field>
+                <FieldLabel>IMAP port</FieldLabel>
+                <Input value={port} onChange={(event) => setPort(event.target.value)} inputMode="numeric" />
+              </Field>
+              <Field>
+                <FieldLabel>Folder</FieldLabel>
+                <Input value={folder} onChange={(event) => setFolder(event.target.value)} />
+              </Field>
+              <Field>
+                <FieldLabel>Password or app password</FieldLabel>
+                <Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
+              </Field>
+            </div>
+            {busy ? <p className="text-xs text-muted-foreground">Checking the mail server. Keep this page open.</p> : null}
+            <Button variant="secondary" disabled={busy} onClick={() => void connect()}>
+              {busy ? "Connecting…" : "Add IMAP inbox"}
+            </Button>
+          </CardContent>
         </Card>
       ) : null}
 
-      <Grid columns={{ minWidth: 280, max: 2, repeat: "fit" }} gap={4}>
-        <VStack gap={2}>
-          <Heading level={2}>Accounts</Heading>
+      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
+        <div className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold">Accounts</h2>
           {!accountsReady ? <AccountSkeleton /> : null}
           {accountsReady && accounts.length ? (
-            <List>
+            <div className="divide-y rounded-xl border bg-card">
               {accounts.map((account) => (
-                <ListItem
+                <button
                   key={account.id}
-                  label={account.username}
-                  description={`${account.authType === "google_oauth" ? "Google" : account.host} · ${account.folder}`}
-                  isSelected={selected === account.id}
-                  onClick={() => { setPage(1); setSelected(account.id); }}
-                />
+                  type="button"
+                  className={cn(
+                    "flex w-full flex-col gap-0.5 px-4 py-3 text-left text-sm hover:bg-muted/50",
+                    selected === account.id && "bg-muted",
+                  )}
+                  onClick={() => {
+                    setPage(1);
+                    setSelected(account.id);
+                  }}
+                >
+                  <span className="font-medium">{account.username}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {account.authType === "google_oauth" ? "Google" : account.host} · {account.folder}
+                  </span>
+                </button>
               ))}
-            </List>
+            </div>
           ) : null}
-          {accountsReady && !accounts.length ? <Text color="secondary">No email connected yet. Add an inbox to begin.</Text> : null}
-          {active ? <Button label="Remove selected account" variant="secondary" isLoading={busy} onClick={() => void disconnect()} /> : null}
-        </VStack>
+          {accountsReady && !accounts.length ? (
+            <p className="text-sm text-muted-foreground">No email connected yet. Add an inbox to begin.</p>
+          ) : null}
+          {active ? (
+            <Button variant="secondary" disabled={busy} onClick={() => void disconnect()}>
+              Remove selected account
+            </Button>
+          ) : null}
+        </div>
 
-        <VStack gap={2}>
-          <Heading level={2}>{active ? `${active.username} · Inbox` : "Inbox"}</Heading>
+        <div className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold">{active ? `${active.username} · Inbox` : "Inbox"}</h2>
           {inboxError ? (
-            <Banner
-              status="error"
-              title="Inbox unavailable"
-              description={inboxError}
-              isDismissable
-              onDismiss={() => setInboxError(null)}
-            />
+            <Alert variant="destructive" className="relative pr-12">
+              <AlertTitle>Inbox unavailable</AlertTitle>
+              <AlertDescription>{inboxError}</AlertDescription>
+              <Button type="button" variant="ghost" size="sm" className="absolute top-2 right-2 h-8 px-2 text-xs" onClick={() => setInboxError(null)}>
+                Dismiss
+              </Button>
+            </Alert>
           ) : null}
-          {active && !waiting && !inboxError ? <Text color="secondary">{unseen} unread · {total} messages · 10 per page</Text> : null}
+          {active && !waiting && !inboxError ? (
+            <p className="text-sm text-muted-foreground">
+              {unseen} unread · {total} messages · 10 per page
+            </p>
+          ) : null}
           {active && waiting ? (
-            <HStack gap={2} vAlign="center">
-              <Skeleton width={72} height={12} index={0} />
-              <Skeleton width={96} height={12} index={1} />
-            </HStack>
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-3 w-[72px]" />
+              <Skeleton className="h-3 w-24" />
+            </div>
           ) : null}
           {waiting ? <InboxSkeleton /> : null}
           {!waiting && !inboxError && messages.length ? (
-            <List>
+            <div className="divide-y rounded-xl border bg-card">
               {messages.map((message) => (
-                <ListItem
-                  key={message.id}
-                  label={message.subject}
-                  description={`${message.from}${message.seen ? "" : " · Unread"}`}
-                  endContent={message.date ? <Text type="supporting" color="secondary">{ago(message.date)}</Text> : undefined}
-                />
+                <div key={message.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+                  <div className="min-w-0">
+                    <p className={cn("truncate font-medium", !message.seen && "font-semibold")}>{message.subject}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {message.from}
+                      {!message.seen ? " · Unread" : ""}
+                    </p>
+                  </div>
+                  {message.date ? <span className="shrink-0 text-xs text-muted-foreground">{ago(message.date)}</span> : null}
+                </div>
               ))}
-            </List>
+            </div>
           ) : null}
           {!waiting && !inboxError && !messages.length ? (
-            <Text color="secondary">{active ? "No messages to show." : "Select an account to see its inbox."}</Text>
+            <p className="text-sm text-muted-foreground">{active ? "No messages to show." : "Select an account to see its inbox."}</p>
           ) : null}
           {active && pages > 1 && !inboxError ? (
-            <HStack gap={2} vAlign="center">
-              <Button label="Previous" variant="secondary" isDisabled={waiting || loadedPage <= 1} onClick={() => setPage(loadedPage - 1)} />
-              <Text type="supporting">Page {loadedPage} of {pages}</Text>
-              <Button label="Next" variant="secondary" isDisabled={waiting || loadedPage >= pages} onClick={() => setPage(loadedPage + 1)} />
-            </HStack>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" size="sm" disabled={waiting || loadedPage <= 1} onClick={() => setPage(loadedPage - 1)}>
+                Previous
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                Page {loadedPage} of {pages}
+              </span>
+              <Button variant="secondary" size="sm" disabled={waiting || loadedPage >= pages} onClick={() => setPage(loadedPage + 1)}>
+                Next
+              </Button>
+            </div>
           ) : null}
-        </VStack>
-      </Grid>
+        </div>
+      </div>
 
       <Card>
-        <VStack gap={2}>
-          <Heading level={2}>AI assistant</Heading>
-          <Text color="secondary">Review the 10 messages on this page for booking requests and inquiries. No replies are sent.</Text>
+        <CardHeader>
+          <CardTitle>AI assistant</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          <p className="text-sm text-muted-foreground">Review the 10 messages on this page for booking requests and inquiries. No replies are sent.</p>
           {active ? (
-            <Button
-              label="Analyze this page"
-              variant="primary"
-              isLoading={analyzing}
-              isDisabled={waiting || Boolean(inboxError)}
-              onClick={() => void analyze()}
-            />
+            <Button disabled={analyzing || waiting || Boolean(inboxError)} onClick={() => void analyze()}>
+              {analyzing ? "Analyzing…" : "Analyze this page"}
+            </Button>
           ) : null}
           {analyzing ? <HighlightSkeleton /> : null}
           {!analyzing && highlights.length ? (
-            <List>
+            <div className="divide-y rounded-lg border">
               {highlights.map((item) => (
-                <ListItem
-                  key={item.id}
-                  label={item.summary}
-                  description={`${item.category} · ${item.priority} priority · ${messages.find((message) => message.id === item.id)?.subject || "Email"}`}
-                />
+                <div key={item.id} className="px-4 py-3 text-sm">
+                  <p className="font-medium">{item.summary}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {item.category} · {item.priority} priority · {messages.find((message) => message.id === item.id)?.subject || "Email"}
+                  </p>
+                </div>
               ))}
-            </List>
+            </div>
           ) : null}
           {!analyzing && !highlights.length ? (
-            <Text color="secondary">{active ? "No highlights for this page yet." : "Connect an inbox to see highlights."}</Text>
+            <p className="text-sm text-muted-foreground">{active ? "No highlights for this page yet." : "Connect an inbox to see highlights."}</p>
           ) : null}
-        </VStack>
+        </CardContent>
       </Card>
-    </VStack>
+    </div>
   );
 }

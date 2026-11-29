@@ -1,13 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Heading, Text } from "@astryxdesign/core/Text";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Selector } from "@astryxdesign/core/Selector";
-import { TextInput } from "@astryxdesign/core/TextInput";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { hotel } from "@/lib/domain/engine";
 import { ago } from "@/lib/domain/format";
@@ -114,51 +112,114 @@ export function MailboxCard() {
 
   return (
     <Card>
-      <VStack gap={3}>
-        <HStack hAlign="between" vAlign="center">
-          <Heading level={2}>Hotel email</Heading>
-          <StatusBadge status={passwordSet ? "Connected" : "Not connected"} />
-        </HStack>
-        <Text color="secondary">{passwordSet ? `${username} on ${host}` : "No mailbox is connected. Save an IMAP account to see its inbox here."}</Text>
-        {passwordSet && method !== "forwarder" ? <Text weight="semibold">{inboxSummary || "Checking the inbox…"}</Text> : null}
-        <Selector label="Method" value={method} options={METHODS} onChange={(value) => { if (value === "imap" || value === "forwarder" || value === "workspace") setMethod(value); }} />
-        <Text color="secondary">{help(method)}</Text>
+      <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+        <CardTitle className="text-lg">Hotel email</CardTitle>
+        <StatusBadge status={passwordSet ? "Connected" : "Not connected"} />
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <p className="text-muted-foreground">
+          {passwordSet ? `${username} on ${host}` : "No mailbox is connected. Save an IMAP account to see its inbox here."}
+        </p>
+        {passwordSet && method !== "forwarder" ? <p className="font-semibold">{inboxSummary || "Checking the inbox…"}</p> : null}
+        <Field>
+          <FieldLabel>Method</FieldLabel>
+          <Select
+            value={method}
+            onValueChange={(value) => {
+              if (value === "imap" || value === "forwarder" || value === "workspace") setMethod(value);
+            }}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {METHODS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <p className="text-sm text-muted-foreground">{help(method)}</p>
         {method === "forwarder" ? (
-          <TextInput label="Inbound webhook" value={webhookUrl} onChange={() => undefined} isReadOnly />
+          <Field>
+            <FieldLabel htmlFor="webhook-url">Inbound webhook</FieldLabel>
+            <Input id="webhook-url" readOnly value={webhookUrl} />
+          </Field>
         ) : (
           <>
-            <TextInput label="Incoming mail server" value={host} onChange={setHost} />
-            <TextInput label="IMAP port" value={port} onChange={setPort} inputMode="numeric" />
-            <TextInput label="Username" value={username} onChange={setUsername} />
-            <TextInput label="Password" value={password} onChange={setPassword} type="password" placeholder={passwordSet ? "Saved on the server. Enter a new one to replace it." : "Mailbox password or app password"} />
-            <TextInput label="Folder" value={folder} onChange={setFolder} />
+            <Field>
+              <FieldLabel htmlFor="mail-host">Incoming mail server</FieldLabel>
+              <Input id="mail-host" value={host} onChange={(e) => setHost(e.target.value)} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="mail-port">IMAP port</FieldLabel>
+              <Input id="mail-port" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value)} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="mail-user">Username</FieldLabel>
+              <Input id="mail-user" value={username} onChange={(e) => setUsername(e.target.value)} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="mail-pass">Password</FieldLabel>
+              <Input
+                id="mail-pass"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={passwordSet ? "Saved on the server. Enter a new one to replace it." : "Mailbox password or app password"}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="mail-folder">Folder</FieldLabel>
+              <Input id="mail-folder" value={folder} onChange={(e) => setFolder(e.target.value)} />
+            </Field>
           </>
         )}
-        <TextInput label="iCal feed" value={icalUrl} onChange={() => undefined} isReadOnly />
-        <Text color="secondary">SiteMinder, Cloudbeds or any channel manager can read room blocks from the iCal feed. Date-only blocks stay aligned with InnSync.</Text>
-        <Button label="Save mailbox" variant="primary" isDisabled={busy} onClick={() => void save()} />
-        {method !== "forwarder" ? <Button label="Check mailbox" variant="secondary" isDisabled={busy} onClick={() => void poll()} /> : null}
-        {notice ? <Text type="supporting">{notice}</Text> : null}
+        <Field>
+          <FieldLabel htmlFor="ical-url">iCal feed</FieldLabel>
+          <Input id="ical-url" readOnly value={icalUrl} />
+        </Field>
+        <p className="text-sm text-muted-foreground">
+          SiteMinder, Cloudbeds or any channel manager can read room blocks from the iCal feed. Date-only blocks stay aligned with InnSync.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={busy} onClick={() => void save()}>
+            Save mailbox
+          </Button>
+          {method !== "forwarder" ? (
+            <Button variant="secondary" disabled={busy} onClick={() => void poll()}>
+              Check mailbox
+            </Button>
+          ) : null}
+        </div>
+        {notice ? <p className="text-xs">{notice}</p> : null}
         {method !== "forwarder" && passwordSet ? (
-          <VStack gap={2}>
-            <Heading level={3}>Inbox</Heading>
-            {inboxError ? <Text color="secondary">{inboxError}</Text> : null}
-            {passwordSet && !inboxError && inbox.length === 0 && inboxSummary ? <Text color="secondary">This inbox has no messages.</Text> : null}
-            {inbox.length ? (
-              <List>
-                {inbox.map((message) => (
-                  <ListItem
-                    key={message.id}
-                    label={message.subject}
-                    description={message.seen ? message.from : `${message.from} · Unread`}
-                    endContent={message.date ? <Text type="supporting" color="secondary">{ago(message.date)}</Text> : undefined}
-                  />
-                ))}
-              </List>
+          <div className="flex flex-col gap-2 border-t pt-4">
+            <h3 className="text-base font-semibold">Inbox</h3>
+            {inboxError ? <p className="text-muted-foreground">{inboxError}</p> : null}
+            {passwordSet && !inboxError && inbox.length === 0 && inboxSummary ? (
+              <p className="text-muted-foreground">This inbox has no messages.</p>
             ) : null}
-          </VStack>
+            {inbox.length ? (
+              <ul className="divide-y rounded-md border">
+                {inbox.map((message) => (
+                  <li key={message.id} className="flex flex-col gap-1 p-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium">{message.subject}</div>
+                      <p className="text-sm text-muted-foreground">
+                        {message.seen ? message.from : `${message.from} · Unread`}
+                      </p>
+                    </div>
+                    {message.date ? <span className="shrink-0 text-xs text-muted-foreground">{ago(message.date)}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         ) : null}
-      </VStack>
+      </CardContent>
     </Card>
   );
 }
