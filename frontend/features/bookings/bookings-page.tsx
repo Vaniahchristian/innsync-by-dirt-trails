@@ -53,7 +53,7 @@ export function BookingsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div data-tour-bookings className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold tracking-tight">Reservations</h1>
         <Button asChild>
           <Link href="/rooms">Walk-in booking</Link>

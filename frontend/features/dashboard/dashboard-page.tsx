@@ -102,7 +102,7 @@ export function DashboardPage() {
         </Select>
       </Field>
 
-      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(220px,1fr))]">
+      <div data-tour-dashboard className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(220px,1fr))]">
         <Metric
           label="Bookings today"
           value={String(createdToday.length)}

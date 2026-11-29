@@ -91,7 +91,7 @@ export function CalendarPage() {
         </div>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(20rem,0.9fr)]">
+      <div data-tour-calendar className="grid gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(20rem,0.9fr)]">
         <section className="rounded-xl border border-border bg-card">
           <div className="grid grid-cols-7 border-b border-border">
             {WEEKDAYS.map((label) => (

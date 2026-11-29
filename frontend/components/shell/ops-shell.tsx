@@ -20,7 +20,7 @@ const SECTIONS = [
 
 function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
   return (
-    <nav className="space-y-6">
+    <nav data-tour-nav className="space-y-6">
       {SECTIONS.map((section) => (
         <div key={section.title} className="space-y-1">
           <div className="px-3 text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
@@ -79,7 +79,7 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
           <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-background px-4 py-3 lg:hidden">
             <Sheet>
               <SheetTrigger asChild>
-                <Button variant="outline" size="icon" aria-label="Open navigation">
+                <Button variant="outline" size="icon" aria-label="Open navigation" data-tour-nav-trigger>
                   <Menu />
                 </Button>
               </SheetTrigger>

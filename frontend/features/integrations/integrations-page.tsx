@@ -128,6 +128,7 @@ export function IntegrationsPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <div data-tour-integrations className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Accounts and integrations</h1>
         <p className="mt-1 text-muted-foreground">
@@ -254,6 +255,7 @@ export function IntegrationsPage() {
           />
         </CardContent>
       </Card>
+      </div>
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Website booking engines</CardTitle>

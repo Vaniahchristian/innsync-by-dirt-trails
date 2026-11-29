@@ -136,7 +136,7 @@ export function EmailBriefing() {
   }
 
   return (
-    <Card>
+    <Card data-tour-email-alerts>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <CardTitle className="text-lg">Email alerts</CardTitle>
         <div className="flex flex-wrap items-center gap-2">
